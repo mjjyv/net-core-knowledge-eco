@@ -56,11 +56,12 @@ Dự án được phân rã thành **15 Phase nền tảng**, bám sát và hi�
 | **12** | Buổi 12 | Global Exception Handling & Structured Logging | ✅ Completed | [`PHASE-12-ACCEPTANCE`](file:///home/debv/Documents/100_academy/acad_it_net-core/acad_net-core-project/theEcosystem/reference-docs/plan/PHASE-12-ACCEPTANCE.md) | [`PHASE-12-TEST-GUIDE`](file:///home/debv/Documents/100_academy/acad_it_net-core/acad_net-core-project/theEcosystem/reference-docs/guides/PHASE-12-TEST-GUIDE.md) |
 | **13** | Buổi 13 | Swagger Nâng Cao, CORS & Docker hóa | ✅ Completed | [`PHASE-13-ACCEPTANCE`](file:///home/debv/Documents/100_academy/acad_it_net-core/acad_net-core-project/theEcosystem/reference-docs/plan/PHASE-13-ACCEPTANCE.md) | [`PHASE-13-TEST-GUIDE`](file:///home/debv/Documents/100_academy/acad_it_net-core/acad_net-core-project/theEcosystem/reference-docs/guides/PHASE-13-TEST-GUIDE.md) |
 | **14** | Buổi 14 | Tích Hợp Toàn Diện & Realtime SignalR Hub | ✅ Completed | [`PHASE-14-ACCEPTANCE`](file:///home/debv/Documents/100_academy/acad_it_net-core/acad_net-core-project/theEcosystem/reference-docs/plan/PHASE-14-ACCEPTANCE.md) | [`PHASE-14-TEST-GUIDE`](file:///home/debv/Documents/100_academy/acad_it_net-core/acad_net-core-project/theEcosystem/reference-docs/guides/PHASE-14-TEST-GUIDE.md) |
-| **15** | Buổi 15 | Kiểm Thử Toàn Diện, Seed Data & Nghiệm Thu | ⏳ Pending | `PHASE-15-ACCEPTANCE` | `PHASE-15-TEST-GUIDE` |
+| **15** | Buổi 15 | Kiểm Thử Toàn Diện, Seed Data & Nghiệm Thu | ✅ Completed | [`PHASE-15-ACCEPTANCE`](file:///home/debv/Documents/100_academy/acad_it_net-core/acad_net-core-project/theEcosystem/reference-docs/plan/PHASE-15-ACCEPTANCE.md) | [`PHASE-15-TEST-GUIDE`](file:///home/debv/Documents/100_academy/acad_it_net-core/acad_net-core-project/theEcosystem/reference-docs/guides/PHASE-15-TEST-GUIDE.md) |
 
 Xem chi tiết checklist và tiêu chuẩn chuyển tiếp tại:
-- [Kế hoạch 15 Phase Tổng thể](file:///home/debv/Documents/life_it_antigravity/acad_net-core/theEcosystem/reference-docs/plan/MASTER_PLAN_15_PHASES.md)
-- [Bản đồ Lộ trình 15 Phase](file:///home/debv/Documents/life_it_antigravity/acad_net-core/theEcosystem/docs/roadmap/foundation-15-phases.md)
+- [Kế hoạch 15 Phase Tổng thể](file:///home/debv/Documents/100_academy/acad_it_net-core/acad_net-core-project/theEcosystem/reference-docs/plan/MASTER_PLAN_15_PHASES.md)
+- [Hồ sơ Nghiệm thu Kỹ thuật Tổng thể (15 Phases)](file:///home/debv/Documents/100_academy/acad_it_net-core/acad_net-core-project/theEcosystem/reference-docs/plan/PROJECT-FINAL-ACCEPTANCE-REPORT.md)
+- [Bộ Postman Collection E2E](file:///home/debv/Documents/100_academy/acad_it_net-core/acad_net-core-project/theEcosystem/reference-docs/guides/postman/TheEcosystem.postman_collection.json) & [Kịch bản Demo / Phản biện](file:///home/debv/Documents/100_academy/acad_it_net-core/acad_net-core-project/theEcosystem/reference-docs/guides/DEFENSE-DEMO-SCRIPT-AND-QA.md)
 
 ---
 

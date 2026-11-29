@@ -5,7 +5,7 @@ using Microsoft.EntityFrameworkCore;
 namespace Ecosystem.Infrastructure.Data.Seed;
 
 /// <summary>
-/// Dịch vụ khởi tạo dữ liệu mẫu ban đầu cho Cơ sở Dữ liệu (Bài tập 4 &amp; 5 - Buổi 5, Buổi 8).
+/// Dịch vụ khởi tạo dữ liệu mẫu ban đầu và dữ liệu trình diễn chất lượng cao cho Cơ sở Dữ liệu (Buổi 5, Buổi 8, Phase 15).
 /// </summary>
 public static class DatabaseSeeder
 {
@@ -13,7 +13,7 @@ public static class DatabaseSeeder
 
     public static async Task SeedInitialDataAsync(ApplicationDbContext context)
     {
-        // 1. Seed Tài khoản mẫu chuẩn BCrypt (Host Admin, Presenter Giảng viên &amp; Audience User)
+        // 1. Seed Tài khoản mẫu chuẩn BCrypt (Host Admin, Presenter Giảng viên & Audience User)
         if (!await context.Users.IgnoreQueryFilters().AnyAsync())
         {
             var adminUser = new User
@@ -55,7 +55,7 @@ public static class DatabaseSeeder
             await context.Users.AddRangeAsync(adminUser, presenterUser, standardUser);
         }
 
-        // 2. Seed Cây Tri Thức (Taxonomy Hierarchy 4 cấp)
+        // 2. Seed Cây Tri Thức (Taxonomy Hierarchy 4 cấp) với Markdown học thuật giàu nội dung
         if (!await context.Topics.IgnoreQueryFilters().AnyAsync())
         {
             var topic1 = new Topic
@@ -143,7 +143,30 @@ public static class DatabaseSeeder
                 Title = "Hướng Dẫn Thiết Kế Solution Chuẩn Clean Architecture Trong .NET 8",
                 Slug = "huong-dan-thiet-ke-solution-chuan-clean-architecture-trong-net-8",
                 Summary = "Bài viết tổng quan về nguyên lý Dependency Inversion và phân tách trách nhiệm giữa 4 tầng.",
-                MarkdownContent = "# Kiến Trúc Clean Architecture\n\nPhân tách Domain trung tâm, Application điều phối, Infrastructure hạ tầng và WebAPI giao diện.",
+                MarkdownContent = """
+                    # Kiến Trúc Clean Architecture Trong .NET 8
+
+                    Phân tách **Domain** trung tâm, **Application** điều phối, **Infrastructure** hạ tầng và **WebAPI** giao diện giúp hệ thống dễ bảo trì và kiểm thử độc lập.
+
+                    ## 1. Sơ Đồ Chiều Phụ Thuộc (Dependency Rule)
+
+                    ```mermaid
+                    flowchart LR
+                        WebAPI --> Application
+                        Infrastructure --> Application
+                        Application --> Domain
+                    ```
+
+                    ## 2. Cấu Hình DI Chuẩn Hóa
+
+                    ```csharp
+                    builder.Services
+                        .AddApplicationServices()
+                        .AddInfrastructureServices(builder.Configuration);
+                    ```
+
+                    ![Sơ đồ Clean Architecture](/api/v1/files/clean-architecture-overview.png)
+                    """,
                 Status = ArticleStatus.Published,
                 ViewCount = 128,
                 ReadingTimeMinutes = 8,
@@ -159,7 +182,21 @@ public static class DatabaseSeeder
                 Title = "Hướng Dẫn EF Core LINQ Và N-Tier Architecture Trong .NET 8",
                 Slug = "huong-dan-ef-core-linq-va-n-tier-architecture",
                 Summary = "Kỹ thuật tối ưu truy vấn EF Core, sử dụng AsNoTracking và phân tầng dịch vụ sạch sẽ.",
-                MarkdownContent = "# EF Core & N-Tier Architecture\n\nÁp dụng Repository Pattern và Unit of Work kết hợp LINQ Projection.",
+                MarkdownContent = """
+                    # EF Core & N-Tier Architecture
+
+                    Áp dụng **Repository Pattern** và **Unit of Work** kết hợp LINQ Projection giúp tách bạch hoàn toàn truy vấn SQL khỏi nghiệp vụ.
+
+                    ## Ví Dụ Truy Vấn Chỉ Đọc Tối Ưu
+
+                    ```csharp
+                    var articles = await _context.Articles
+                        .AsNoTracking()
+                        .Where(a => a.Status == ArticleStatus.Published)
+                        .OrderByDescending(a => a.CreatedAt)
+                        .ToListAsync(ct);
+                    ```
+                    """,
                 Status = ArticleStatus.Published,
                 ViewCount = 85,
                 ReadingTimeMinutes = 6,
@@ -175,7 +212,20 @@ public static class DatabaseSeeder
                 Title = "Tối Ưu Pagination Với Skip, Take Và AsNoTracking Trong EF Core",
                 Slug = "toi-uu-pagination-voi-skip-take-va-asnotracking",
                 Summary = "Phân tích thứ tự Filtering, Searching, Sorting và phân trang cơ sở dữ liệu hiệu năng cao.",
-                MarkdownContent = "# Pagination Hiệu Năng Cao\n\nLuôn sắp xếp trước khi gọi Skip/Take và tắt ChangeTracker cho truy vấn chỉ đọc.",
+                MarkdownContent = """
+                    # Pagination Hiệu Năng Cao
+
+                    Luôn sắp xếp (`OrderBy`) trước khi gọi `Skip`/`Take` và tắt `ChangeTracker` (`AsNoTracking`) cho truy vấn chỉ đọc.
+
+                    ## Công Thức Tính Tổng Trang
+
+                    $$\text{TotalPages} = \left\lceil \frac{\text{TotalCount}}{\text{PageSize}} \right\rceil$$
+
+                    | Tham số | Giá trị mặc định | Giới hạn |
+                    | :--- | :---: | :---: |
+                    | `pageNumber` | `1` | $\ge 1$ |
+                    | `pageSize` | `10` | `1 .. 50` |
+                    """,
                 Status = ArticleStatus.Published,
                 ViewCount = 340,
                 ReadingTimeMinutes = 7,
@@ -191,7 +241,15 @@ public static class DatabaseSeeder
                 Title = "Xây Dựng Global Query Filter Cho Soft Delete Trong EF Core",
                 Slug = "xay-dung-global-query-filter-cho-soft-delete",
                 Summary = "Cách áp dụng HasQueryFilter tự động loại bỏ bản ghi đã xóa mềm khỏi các truy vấn LINQ.",
-                MarkdownContent = "# Soft Delete Pattern\n\nBảo toàn dữ liệu lịch sử với IsDeleted và IgnoreQueryFilters khi cần thiết.",
+                MarkdownContent = """
+                    # Soft Delete Pattern
+
+                    Bảo toàn dữ liệu lịch sử với `IsDeleted` và dùng `IgnoreQueryFilters()` khi cần kiểm toán hoặc phục hồi dữ liệu.
+
+                    ```csharp
+                    modelBuilder.Entity<Article>().HasQueryFilter(e => !e.IsDeleted);
+                    ```
+                    """,
                 Status = ArticleStatus.Draft,
                 ViewCount = 45,
                 ReadingTimeMinutes = 5,
@@ -207,7 +265,21 @@ public static class DatabaseSeeder
                 Title = "Kiến Trúc SignalR Hub Cho Lớp Học Tương Tác Thời Gian Thực",
                 Slug = "kien-truc-signalr-hub-cho-lop-hoc-tuong-tac",
                 Summary = "Đồng bộ slide, con trỏ chuột và tin nhắn nổi với độ trễ thấp bằng ASP.NET Core SignalR.",
-                MarkdownContent = "# SignalR Classroom Hub\n\nQuản lý Group theo RoomCode và phát tán sự kiện theo thời gian thực.",
+                MarkdownContent = """
+                    # SignalR Classroom & Collaboration Hubs
+
+                    Quản lý Group theo `RoomCode` và `ArticleId`, phát tán sự kiện thời gian thực và áp dụng **Heartbeat Eviction Policy 30 giây**.
+
+                    ```mermaid
+                    sequenceDiagram
+                        Client->>ClassroomHub: JoinClassroom("NET801")
+                        ClassroomHub-->>Room: ParticipantJoined
+                        Host->>ClassroomHub: BroadcastSlideChange(state)
+                        ClassroomHub-->>Room: ReceiveSlideChange
+                    ```
+
+                    [Tài liệu kiến trúc Realtime](/api/v1/files/signalr-realtime-guide.pdf)
+                    """,
                 Status = ArticleStatus.Published,
                 ViewCount = 512,
                 ReadingTimeMinutes = 10,
@@ -223,7 +295,11 @@ public static class DatabaseSeeder
                 Title = "Lưu Trữ Tệp Đính Kèm An Toàn Với Magic Bytes Và Options Pattern",
                 Slug = "luu-tru-tep-dinh-kem-an-toan-magic-bytes",
                 Summary = "Phòng chống giả mạo định dạng và Path Traversal khi tải tệp qua multipart/form-data.",
-                MarkdownContent = "# File Upload Security\n\nKiểm tra chữ ký nhị phân và dùng Guid đặt tên tệp lưu trữ.",
+                MarkdownContent = """
+                    # File Upload Security & Options Pattern
+
+                    Kiểm tra chữ ký nhị phân (**Magic Bytes**), giới hạn `5MB` mỗi tệp, kiểm tra whitelist đuôi tệp và dùng `Guid` đặt tên tệp lưu trữ trên ổ đĩa.
+                    """,
                 Status = ArticleStatus.Archived,
                 ViewCount = 210,
                 ReadingTimeMinutes = 6,
@@ -255,6 +331,104 @@ public static class DatabaseSeeder
             await context.Students.AddRangeAsync(student1, student2);
         }
 
+        // 4. Seed Phiên Lớp Học Trực Tuyến (ClassroomSessions - Phase 14 & Phase 15)
+        if (!await context.ClassroomSessions.IgnoreQueryFilters().AnyAsync())
+        {
+            var now = DateTime.UtcNow;
+            var liveSession = new ClassroomSession
+            {
+                Id = Guid.Parse("77777777-7777-7777-7777-777777777701"),
+                HostId = Guid.Parse("cccccccc-cccc-cccc-cccc-cccccccccccc"),
+                RoomCode = "NET801",
+                Title = "Buổi Thực Hành SignalR ClassroomHub & Bundle PKM",
+                Status = SessionStatus.Active,
+                StartedAt = now.AddMinutes(-15),
+                CreatedAt = now.AddHours(-1)
+            };
+
+            var scheduledSession = new ClassroomSession
+            {
+                Id = Guid.Parse("77777777-7777-7777-7777-777777777702"),
+                HostId = Guid.Parse("aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa"),
+                RoomCode = "ARCH02",
+                Title = "Seminar Clean Architecture & EF Core Query Optimization",
+                Status = SessionStatus.Scheduled,
+                CreatedAt = now
+            };
+
+            await context.ClassroomSessions.AddRangeAsync(liveSession, scheduledSession);
+        }
+
+        await context.SaveChangesAsync();
+    }
+
+    /// <summary>
+    /// Nạp dữ liệu trình diễn mở rộng (tùy chọn cho môi trường demo/trình bày đồ án).
+    /// Đảm bảo idempotent và luôn chạy sau SeedInitialDataAsync.
+    /// </summary>
+    public static async Task SeedShowcaseDataAsync(ApplicationDbContext context)
+    {
+        await SeedInitialDataAsync(context);
+
+        var showcaseTopicSlug = "tri-tue-nhan-tao-va-pkm";
+        if (await context.Topics.IgnoreQueryFilters().AnyAsync(t => t.Slug == showcaseTopicSlug))
+        {
+            return;
+        }
+
+        var now = DateTime.UtcNow;
+        var showcaseTopic = new Topic
+        {
+            Id = Guid.Parse("88888888-8888-8888-8888-888888888888"),
+            Title = "Quản Trị Tri Thức Cá Nhân & Bảo Mật",
+            Slug = showcaseTopicSlug,
+            Description = "Các chủ đề nâng cao về Local-First PKM, đồng bộ Markdown và bảo mật Web API.",
+            OrderIndex = 3,
+            CreatedAt = now
+        };
+
+        var showcaseAspect = new Aspect
+        {
+            Id = Guid.Parse("88888888-aaaa-8888-8888-888888888888"),
+            TopicId = showcaseTopic.Id,
+            Title = "Giao Thức Liên Thông & Bảo Mật API",
+            Slug = "giao-thuc-lien-thong-va-bao-mat-api",
+            Description = "Deep-link ecosystem://, ProblemDetails RFC 7807 và kiểm soát RBAC.",
+            OrderIndex = 1,
+            CreatedAt = now
+        };
+
+        var showcaseCategory = new Category
+        {
+            Id = Guid.Parse("88888888-aaaa-c888-8888-888888888888"),
+            AspectId = showcaseAspect.Id,
+            Title = "Deep-Link Sync & RFC 7807",
+            Slug = "deep-link-sync-rfc-7807",
+            Description = "Đồng bộ tri thức hai chiều giữa Web Portal và Desktop PKM.",
+            OrderIndex = 1,
+            CreatedAt = now
+        };
+
+        var showcaseArticle = new Article
+        {
+            Id = Guid.Parse("88888888-aaaa-c888-a008-888888888888"),
+            CategoryId = showcaseCategory.Id,
+            AuthorId = Guid.Parse("cccccccc-cccc-cccc-cccc-cccccccccccc"),
+            Title = "Chuẩn Hóa Gói Dữ Liệu ecosystem://bundle Cho Đồng Bộ Một Chạm",
+            Slug = "chuan-hoa-goi-du-lieu-ecosystem-bundle",
+            Summary = "Chi tiết cấu trúc JSON bundle, categoryPath và trích xuất tệp đính kèm từ Markdown.",
+            MarkdownContent = "# Gói Dữ Liệu ecosystem://bundle\n\nCho phép đồng bộ trọn vẹn Markdown, tags và liên kết tệp đính kèm về ứng dụng PKM.\n\n![Bundle Sync](/api/v1/files/bundle-sync-flow.png)",
+            Status = ArticleStatus.Published,
+            ViewCount = 96,
+            ReadingTimeMinutes = 5,
+            TagsJson = "[\"ecosystem\", \"bundle\", \"markdown\", \"pkm\"]",
+            CreatedAt = now
+        };
+
+        await context.Topics.AddAsync(showcaseTopic);
+        await context.Aspects.AddAsync(showcaseAspect);
+        await context.Categories.AddAsync(showcaseCategory);
+        await context.Articles.AddAsync(showcaseArticle);
         await context.SaveChangesAsync();
     }
 
