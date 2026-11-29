@@ -64,6 +64,26 @@ Mọi hành động và chu kỳ làm việc của Agent PHẢI tuân thủ 5 ng
   - **Locale:** en_US.UTF-8
 - **Yêu cầu thực thi:** Mọi lệnh shell, script tự động, đường dẫn tệp tin, công cụ CLI và thiết lập môi trường phải tương thích hoàn toàn với nền tảng Debian Linux x86_64 này.
 
+### 🔴 Quy Tắc 8: Chuẩn Hóa Prompt & Kiểm Định Chống Suy Giảm Chất Lượng (Prompt Normalization & Quality Guardrail)
+- **Nguyên tắc bắt buộc:** Người dùng có thể diễn đạt bằng ngôn ngữ tự nhiên hoặc yêu cầu những giải pháp chưa phù hợp với kiến trúc đang có (ví dụ: đòi đập đi xây lại, gộp logic vào Controller, bỏ qua Auth/Validation/Test để chạy nhanh, sinh mới service trùng chức năng có sẵn, hoặc lưu dữ liệu nhạy cảm xuống đĩa/SQL). Agent **TUYỆT ĐỐI KHÔNG thực thi mù quáng**.
+- **Quy trình trước khi viết mã:**
+  1. **Format Prompt:** Chuyển đổi yêu cầu thô thành đặc tả kỹ thuật gồm: *Nhu cầu thực chất (Intent)* $\rightarrow$ *Ground Truth trong codebase* $\rightarrow$ *Rủi ro / Mâu thuẫn kiến trúc* $\rightarrow$ *Phương án tối ưu* $\rightarrow$ *Tiêu chí nghiệm thu*.
+  2. **Chặn Anti-Pattern:** Nếu phát hiện yêu cầu làm giảm chất lượng mã nguồn, công cụ hoặc phá vỡ tính nhất quán của hệ thống, Agent phải **cảnh báo thẳng lý do kỹ thuật** và đề xuất phương án chuẩn xác hơn mà vẫn giải quyết đúng nhu cầu gốc của người dùng.
+
+### 🔴 Quy Tắc 9: Chiến Lược Tái Cấu Trúc Cuốn Chiếu & Đóng Băng Kiến Trúc (Iterative Refactoring + Architectural Freeze)
+- **Tham chiếu chuẩn:** [`docs/standards/ai-workflow-and-refactoring.md`](file:///home/debv/Documents/100_academy/acad_it_net-core/acad_net-core-project/theEcosystem/docs/standards/ai-workflow-and-refactoring.md) và [`docs/update/personal-project-rewrite-refactoring.md`](file:///home/debv/Documents/100_academy/acad_it_net-core/acad_net-core-project/theEcosystem/docs/update/personal-project-rewrite-refactoring.md).
+- **Chống bẫy Big Rewrite:** Không đập đi xây lại toàn bộ dự án định kỳ (tránh *Implicit Knowledge Loss*, *Momentum Loss*, *Second-System Effect*), trừ 3 ngoại lệ: chuyển đổi sản phẩm hoàn toàn (Pivot), lỗi nền tảng không thể vá, hoặc Prototype dùng một lần.
+- **Chu kỳ áp dụng cùng mỗi lần prompt:**
+  1. **Đóng băng kiến trúc theo mốc (Architectural Freeze):** Bảo vệ phần lõi đã nghiệm thu (15 Phase Backend Nền Tảng) và các bài test đang xanh; dùng Git commit/tag làm điểm khôi phục trước khi mở rộng chặng mới.
+  2. **Tái cấu trúc cuốn chiếu tại chỗ (Strangler Fig Pattern):** Luôn giữ/viết test bảo vệ trước khi sửa, chỉ dọn nợ kỹ thuật trong phạm vi module đang chạm tới, và nâng cấp dần từng phần mà không phá vỡ hệ thống đang chạy.
+
+### 🔴 Quy Tắc 10: Lưu Vết Prompt & Phân Tầng Sắp Xếp Tài Liệu (Prompt Traceability & Document Hygiene)
+- **Lưu vết Prompt (`docs/prompts/PROMPT_LOG.md`):** Sau mỗi lượt prompt mang tính định hướng, thay đổi kiến trúc hoặc triển khai tính năng/phase, Agent phải ghi lại bản **Formatted Prompt**, **Nhu cầu cốt lõi**, **Kiểm định Guardrail** và **Kết quả thực thi** vào [`docs/prompts/PROMPT_LOG.md`](file:///home/debv/Documents/100_academy/acad_it_net-core/acad_net-core-project/theEcosystem/docs/prompts/PROMPT_LOG.md).
+- **Cất tài liệu đúng chỗ & tập trung vào tài liệu chính thức:**
+  - Không tạo tài liệu rời rạc ở thư mục gốc (`/`).
+  - Các ghi chú/bản nháp từ người dùng trong `docs/update/` chỉ đóng vai trò hộp thư đầu vào (Staging Inbox): Agent phải chắt lọc và hợp nhất vào tài liệu chính thức (`docs/architecture/`, `docs/standards/`, `docs/roadmap/`, `reference-docs/src/`), tránh để tài liệu tham khảo phân tán gây loãng ngữ cảnh (*Context Dilution*).
+  - Phân tách mã nguồn tương lai rõ tầng: Backend `.NET` trong `src/` & `tests/`, Frontend Web/Desktop khi triển khai đặt trong `apps/` & gói dùng chung trong `packages/`.
+
 ---
 
 ## 3. Bản Đồ 15 Phase Nền Tảng (15 Foundation Phases)
@@ -120,11 +140,13 @@ flowchart TD
 
 ## 5. Danh Mục Tài Liệu Tham Chiếu Bắt Buộc
 
-- [Tài liệu Kiến trúc Clean Architecture](file:///home/debv/Documents/life_it_antigravity/acad_net-core/theEcosystem/docs/architecture/clean-architecture.md)
-- [Thiết kế Cơ sở Dữ liệu EF Core](file:///home/debv/Documents/life_it_antigravity/acad_net-core/theEcosystem/docs/architecture/database-design.md)
-- [Đặc tả RESTful API & SignalR Hubs](file:///home/debv/Documents/life_it_antigravity/acad_net-core/theEcosystem/docs/architecture/api-and-realtime.md)
-- [Tiêu chuẩn Kỹ thuật Mã nguồn & Kiểm thử](file:///home/debv/Documents/life_it_antigravity/acad_net-core/theEcosystem/docs/standards/engineering-standards.md)
-- [Kế hoạch Tổng thể 15 Phase Nền Tảng](file:///home/debv/Documents/life_it_antigravity/acad_net-core/theEcosystem/reference-docs/plan/MASTER_PLAN_15_PHASES.md)
+- [Tài liệu Kiến trúc Clean Architecture](file:///home/debv/Documents/100_academy/acad_it_net-core/acad_net-core-project/theEcosystem/docs/architecture/clean-architecture.md)
+- [Thiết kế Cơ sở Dữ liệu EF Core](file:///home/debv/Documents/100_academy/acad_it_net-core/acad_net-core-project/theEcosystem/docs/architecture/database-design.md)
+- [Đặc tả RESTful API & SignalR Hubs](file:///home/debv/Documents/100_academy/acad_it_net-core/acad_net-core-project/theEcosystem/docs/architecture/api-and-realtime.md)
+- [Tiêu chuẩn Kỹ thuật Mã nguồn & Kiểm thử](file:///home/debv/Documents/100_academy/acad_it_net-core/acad_net-core-project/theEcosystem/docs/standards/engineering-standards.md)
+- [Quy chuẩn Chuẩn hóa Prompt, Tái cấu trúc Cuốn chiếu & Phân tầng Tài liệu](file:///home/debv/Documents/100_academy/acad_it_net-core/acad_net-core-project/theEcosystem/docs/standards/ai-workflow-and-refactoring.md)
+- [Nhật ký Lưu vết Prompt & Nhu cầu (`PROMPT_LOG`)](file:///home/debv/Documents/100_academy/acad_it_net-core/acad_net-core-project/theEcosystem/docs/prompts/PROMPT_LOG.md)
+- [Kế hoạch Tổng thể 15 Phase Nền Tảng](file:///home/debv/Documents/100_academy/acad_it_net-core/acad_net-core-project/theEcosystem/reference-docs/plan/MASTER_PLAN_15_PHASES.md)
 
 ---
 
