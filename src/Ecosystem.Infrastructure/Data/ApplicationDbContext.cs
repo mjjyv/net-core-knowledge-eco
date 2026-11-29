@@ -1,3 +1,4 @@
+using Ecosystem.Application.Common;
 using Ecosystem.Domain.Common;
 using Ecosystem.Domain.Entities;
 using Microsoft.EntityFrameworkCore;
@@ -19,9 +20,11 @@ public class ApplicationDbContext : DbContext
     public DbSet<Aspect> Aspects => Set<Aspect>();
     public DbSet<Category> Categories => Set<Category>();
     public DbSet<Article> Articles => Set<Article>();
+    public DbSet<ArticleBlock> ArticleBlocks => Set<ArticleBlock>();
     public DbSet<User> Users => Set<User>();
     public DbSet<RefreshToken> RefreshTokens => Set<RefreshToken>();
     public DbSet<ClassroomSession> ClassroomSessions => Set<ClassroomSession>();
+    public DbSet<SessionParticipant> SessionParticipants => Set<SessionParticipant>();
     public DbSet<Student> Students => Set<Student>();
 
     protected override void OnModelCreating(ModelBuilder modelBuilder)
@@ -36,9 +39,11 @@ public class ApplicationDbContext : DbContext
         modelBuilder.Entity<Aspect>().HasQueryFilter(e => !e.IsDeleted);
         modelBuilder.Entity<Category>().HasQueryFilter(e => !e.IsDeleted);
         modelBuilder.Entity<Article>().HasQueryFilter(e => !e.IsDeleted);
+        modelBuilder.Entity<ArticleBlock>().HasQueryFilter(e => !e.IsDeleted);
         modelBuilder.Entity<User>().HasQueryFilter(e => !e.IsDeleted);
         modelBuilder.Entity<RefreshToken>().HasQueryFilter(e => !e.IsDeleted);
         modelBuilder.Entity<ClassroomSession>().HasQueryFilter(e => !e.IsDeleted);
+        modelBuilder.Entity<SessionParticipant>().HasQueryFilter(e => !e.IsDeleted);
         modelBuilder.Entity<Student>().HasQueryFilter(e => !e.IsDeleted);
     }
 
@@ -74,6 +79,28 @@ public class ApplicationDbContext : DbContext
             else if (entry.State == EntityState.Modified)
             {
                 entry.Entity.UpdatedAt = utcNow;
+            }
+        }
+
+        // Tự động đảm bảo ContentSha256 và ConcurrencyToken nhất quán cho Article (Phase 16)
+        foreach (var articleEntry in ChangeTracker.Entries<Article>())
+        {
+            if (articleEntry.State == EntityState.Added)
+            {
+                if (string.IsNullOrEmpty(articleEntry.Entity.ContentSha256))
+                {
+                    articleEntry.Entity.ContentSha256 = HashHelper.ComputeSha256Hex(articleEntry.Entity.MarkdownContent);
+                }
+
+                if (articleEntry.Entity.ConcurrencyToken == Guid.Empty)
+                {
+                    articleEntry.Entity.ConcurrencyToken = Guid.NewGuid();
+                }
+            }
+            else if (articleEntry.State == EntityState.Modified
+                     && articleEntry.Property(a => a.MarkdownContent).IsModified)
+            {
+                articleEntry.Entity.ContentSha256 = HashHelper.ComputeSha256Hex(articleEntry.Entity.MarkdownContent);
             }
         }
     }

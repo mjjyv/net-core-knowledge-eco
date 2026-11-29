@@ -18,8 +18,13 @@ public class Article : BaseEntity, IAggregateRoot
     public string Slug { get; set; } = string.Empty;
     public string Summary { get; set; } = string.Empty;
     public string MarkdownContent { get; set; } = string.Empty;
+    public string ContentSha256 { get; set; } = string.Empty;
+    public Guid ConcurrencyToken { get; set; } = Guid.NewGuid();
     public ArticleStatus Status { get; set; } = ArticleStatus.Draft;
     public int ViewCount { get; set; } = 0;
     public int ReadingTimeMinutes { get; set; } = 0;
     public string TagsJson { get; set; } = "[]";
+
+    public ICollection<ArticleBlock> Blocks { get; set; } = new List<ArticleBlock>();
+    public ICollection<ClassroomSession> ClassroomSessions { get; set; } = new List<ClassroomSession>();
 }

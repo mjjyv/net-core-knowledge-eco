@@ -58,6 +58,8 @@ public class MappingProfile : Profile
                 : string.Empty))
             .ForMember(dest => dest.Tags, opt => opt.MapFrom(src => ArticleMappingExtensions.ParseTags(src.TagsJson)));
 
+        CreateMap<ArticleBlock, ArticleBlockDto>();
+
         CreateMap<Article, ArticleDetailResponseDto>()
             .IncludeBase<Article, ArticleResponseDto>()
             .ForMember(dest => dest.AspectId, opt => opt.MapFrom(src => src.Category != null ? src.Category.AspectId : Guid.Empty))
@@ -65,6 +67,9 @@ public class MappingProfile : Profile
             .ForMember(dest => dest.AspectSlug, opt => opt.MapFrom(src => src.Category != null && src.Category.Aspect != null ? src.Category.Aspect.Slug : string.Empty))
             .ForMember(dest => dest.TopicId, opt => opt.MapFrom(src => src.Category != null && src.Category.Aspect != null ? src.Category.Aspect.TopicId : Guid.Empty))
             .ForMember(dest => dest.TopicTitle, opt => opt.MapFrom(src => src.Category != null && src.Category.Aspect != null && src.Category.Aspect.Topic != null ? src.Category.Aspect.Topic.Title : string.Empty))
-            .ForMember(dest => dest.TopicSlug, opt => opt.MapFrom(src => src.Category != null && src.Category.Aspect != null && src.Category.Aspect.Topic != null ? src.Category.Aspect.Topic.Slug : string.Empty));
+            .ForMember(dest => dest.TopicSlug, opt => opt.MapFrom(src => src.Category != null && src.Category.Aspect != null && src.Category.Aspect.Topic != null ? src.Category.Aspect.Topic.Slug : string.Empty))
+            .ForMember(dest => dest.Blocks, opt => opt.MapFrom(src => src.Blocks != null
+                ? src.Blocks.OrderBy(b => b.SequenceOrder).ToList()
+                : new List<ArticleBlock>()));
     }
 }

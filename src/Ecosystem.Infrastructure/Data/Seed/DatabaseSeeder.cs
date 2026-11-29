@@ -1,3 +1,4 @@
+using Ecosystem.Application.Common;
 using Ecosystem.Domain.Entities;
 using Ecosystem.Domain.Enums;
 using Microsoft.EntityFrameworkCore;
@@ -307,10 +308,18 @@ public static class DatabaseSeeder
                 CreatedAt = baseTime
             };
 
+            var seededArticles = new[] { article1, article2, article3, article4, article5, article6 };
+            foreach (var art in seededArticles)
+            {
+                art.ContentSha256 = HashHelper.ComputeSha256Hex(art.MarkdownContent);
+                art.ConcurrencyToken = Guid.NewGuid();
+                art.Blocks = MarkdownBlockExtractor.ExtractBlocks(art.Id, art.MarkdownContent);
+            }
+
             await context.Topics.AddRangeAsync(topic1, topic2);
             await context.Aspects.AddRangeAsync(aspect1, aspect2);
             await context.Categories.AddRangeAsync(category1, category2, category3);
-            await context.Articles.AddRangeAsync(article1, article2, article3, article4, article5, article6);
+            await context.Articles.AddRangeAsync(seededArticles);
         }
 
         // 3. Seed Sinh viên mẫu (Lab Buổi 1)
@@ -331,17 +340,20 @@ public static class DatabaseSeeder
             await context.Students.AddRangeAsync(student1, student2);
         }
 
-        // 4. Seed Phiên Lớp Học Trực Tuyến (ClassroomSessions - Phase 14 & Phase 15)
+        // 4. Seed Phiên Lớp Học Trực Tuyến & Thành Viên (ClassroomSessions & SessionParticipants - Phase 14/15/16)
         if (!await context.ClassroomSessions.IgnoreQueryFilters().AnyAsync())
         {
             var now = DateTime.UtcNow;
+            var signalrArticleId = Guid.Parse("55555555-aaaa-c111-a005-555555555555");
             var liveSession = new ClassroomSession
             {
                 Id = Guid.Parse("77777777-7777-7777-7777-777777777701"),
                 HostId = Guid.Parse("cccccccc-cccc-cccc-cccc-cccccccccccc"),
+                ArticleId = signalrArticleId,
                 RoomCode = "NET801",
                 Title = "Buổi Thực Hành SignalR ClassroomHub & Bundle PKM",
                 Status = SessionStatus.Active,
+                IsSpotlightActive = true,
                 StartedAt = now.AddMinutes(-15),
                 CreatedAt = now.AddHours(-1)
             };
@@ -350,13 +362,40 @@ public static class DatabaseSeeder
             {
                 Id = Guid.Parse("77777777-7777-7777-7777-777777777702"),
                 HostId = Guid.Parse("aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa"),
+                ArticleId = Guid.Parse("11111111-aaaa-c111-a001-111111111111"),
                 RoomCode = "ARCH02",
                 Title = "Seminar Clean Architecture & EF Core Query Optimization",
                 Status = SessionStatus.Scheduled,
+                IsSpotlightActive = false,
                 CreatedAt = now
             };
 
             await context.ClassroomSessions.AddRangeAsync(liveSession, scheduledSession);
+
+            if (!await context.SessionParticipants.IgnoreQueryFilters().AnyAsync())
+            {
+                await context.SessionParticipants.AddRangeAsync(
+                    new SessionParticipant
+                    {
+                        Id = Guid.Parse("77777777-bbbb-7777-7777-777777777701"),
+                        SessionId = liveSession.Id,
+                        UserId = Guid.Parse("cccccccc-cccc-cccc-cccc-cccccccccccc"),
+                        Role = UserRole.Presenter,
+                        CanInteract = true,
+                        JoinedAtUtc = now.AddMinutes(-15),
+                        CreatedAt = now
+                    },
+                    new SessionParticipant
+                    {
+                        Id = Guid.Parse("77777777-bbbb-7777-7777-777777777702"),
+                        SessionId = liveSession.Id,
+                        UserId = Guid.Parse("bbbbbbbb-bbbb-bbbb-bbbb-bbbbbbbbbbbb"),
+                        Role = UserRole.Audience,
+                        CanInteract = false,
+                        JoinedAtUtc = now.AddMinutes(-10),
+                        CreatedAt = now
+                    });
+            }
         }
 
         await context.SaveChangesAsync();

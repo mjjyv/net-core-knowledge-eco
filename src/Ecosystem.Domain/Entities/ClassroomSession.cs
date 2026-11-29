@@ -11,9 +11,16 @@ public class ClassroomSession : BaseEntity, IAggregateRoot
     public Guid HostId { get; set; }
     public User Host { get; set; } = null!;
 
+    public Guid? ArticleId { get; set; }
+    public Article? Article { get; set; }
+
     public string RoomCode { get; set; } = string.Empty;
     public string Title { get; set; } = string.Empty;
     public SessionStatus Status { get; set; } = SessionStatus.Scheduled;
+    public bool IsSpotlightActive { get; set; } = false;
+    public string? ActiveBlockId { get; set; }
     public DateTime? StartedAt { get; set; }
     public DateTime? EndedAt { get; set; }
+
+    public ICollection<SessionParticipant> Participants { get; set; } = new List<SessionParticipant>();
 }

@@ -131,10 +131,12 @@ public class ArticleRepository : GenericRepository<Article>, IArticleRepository
     public async Task<Article?> GetByIdWithHierarchyAsync(Guid id, bool asNoTracking = true, CancellationToken cancellationToken = default)
     {
         var query = _dbSet
+            .AsSplitQuery()
             .Include(a => a.Category)
                 .ThenInclude(c => c.Aspect)
                     .ThenInclude(asp => asp.Topic)
             .Include(a => a.Author)
+            .Include(a => a.Blocks)
             .AsQueryable();
 
         if (asNoTracking)
@@ -149,10 +151,12 @@ public class ArticleRepository : GenericRepository<Article>, IArticleRepository
     {
         var cleanSlug = slug.Trim().ToLowerInvariant();
         var query = _dbSet
+            .AsSplitQuery()
             .Include(a => a.Category)
                 .ThenInclude(c => c.Aspect)
                     .ThenInclude(asp => asp.Topic)
             .Include(a => a.Author)
+            .Include(a => a.Blocks)
             .AsQueryable();
 
         if (asNoTracking)
@@ -190,5 +194,47 @@ public class ArticleRepository : GenericRepository<Article>, IArticleRepository
     public async Task<Article?> GetByIdIgnoreFiltersAsync(Guid id, CancellationToken cancellationToken = default)
     {
         return await _dbSet.IgnoreQueryFilters().FirstOrDefaultAsync(a => a.Id == id, cancellationToken);
+    }
+
+    public async Task ReplaceBlocksAsync(
+        Guid articleId,
+        IEnumerable<ArticleBlock> blocks,
+        CancellationToken cancellationToken = default)
+    {
+        var desiredBlocks = blocks.ToList();
+        var existingBlocks = await _context.ArticleBlocks
+            .IgnoreQueryFilters()
+            .Where(b => b.ArticleId == articleId)
+            .ToListAsync(cancellationToken);
+
+        var existingByBlockId = existingBlocks
+            .GroupBy(b => b.BlockId, StringComparer.Ordinal)
+            .ToDictionary(g => g.Key, g => g.First(), StringComparer.Ordinal);
+
+        var keptBlockIds = new HashSet<string>(StringComparer.Ordinal);
+        foreach (var next in desiredBlocks)
+        {
+            if (existingByBlockId.TryGetValue(next.BlockId, out var existing))
+            {
+                existing.BlockType = next.BlockType;
+                existing.SequenceOrder = next.SequenceOrder;
+                existing.ContentPreview = next.ContentPreview;
+                existing.IsDeleted = false;
+                keptBlockIds.Add(existing.BlockId);
+            }
+            else
+            {
+                await _context.ArticleBlocks.AddAsync(next, cancellationToken);
+            }
+        }
+
+        var toRemove = existingBlocks
+            .Where(b => !keptBlockIds.Contains(b.BlockId))
+            .ToList();
+
+        if (toRemove.Count > 0)
+        {
+            _context.ArticleBlocks.RemoveRange(toRemove);
+        }
     }
 }

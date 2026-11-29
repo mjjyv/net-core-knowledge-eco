@@ -1,5 +1,7 @@
+using Ecosystem.Domain.Exceptions;
 using Ecosystem.Domain.Interfaces;
 using Ecosystem.Infrastructure.Data;
+using Microsoft.EntityFrameworkCore;
 using Microsoft.EntityFrameworkCore.Storage;
 
 namespace Ecosystem.Infrastructure.Repositories;
@@ -20,6 +22,7 @@ public class UnitOfWork : IUnitOfWork
     private IStudentRepository? _students;
     private IUserRepository? _users;
     private IRefreshTokenRepository? _refreshTokens;
+    private IClassroomSessionRepository? _classroomSessions;
 
     public UnitOfWork(ApplicationDbContext context)
     {
@@ -33,10 +36,20 @@ public class UnitOfWork : IUnitOfWork
     public IStudentRepository Students => _students ??= new StudentRepository(_context);
     public IUserRepository Users => _users ??= new UserRepository(_context);
     public IRefreshTokenRepository RefreshTokens => _refreshTokens ??= new RefreshTokenRepository(_context);
+    public IClassroomSessionRepository ClassroomSessions => _classroomSessions ??= new ClassroomSessionRepository(_context);
 
     public async Task<int> SaveChangesAsync(CancellationToken cancellationToken = default)
     {
-        return await _context.SaveChangesAsync(cancellationToken);
+        try
+        {
+            return await _context.SaveChangesAsync(cancellationToken);
+        }
+        catch (DbUpdateConcurrencyException ex)
+        {
+            throw new ConcurrencyConflictException(
+                "Dữ liệu đã bị thay đổi bởi một phiên làm việc khác. Vui lòng tải lại dữ liệu mới nhất trước khi lưu.",
+                ex);
+        }
     }
 
     public async Task BeginTransactionAsync(CancellationToken cancellationToken = default)

@@ -19,4 +19,5 @@ public class User : BaseEntity, IAggregateRoot
     public ICollection<Article> Articles { get; set; } = new List<Article>();
     public ICollection<RefreshToken> RefreshTokens { get; set; } = new List<RefreshToken>();
     public ICollection<ClassroomSession> HostedSessions { get; set; } = new List<ClassroomSession>();
+    public ICollection<SessionParticipant> SessionParticipations { get; set; } = new List<SessionParticipant>();
 }

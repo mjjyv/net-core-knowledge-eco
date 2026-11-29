@@ -37,4 +37,5 @@ public interface IArticleRepository : IRepository<Article>
     Task<IEnumerable<Article>> GetByCategoryIdAsync(Guid categoryId, CancellationToken cancellationToken = default);
     Task<bool> SlugExistsAsync(string slug, Guid? excludeId = null, CancellationToken cancellationToken = default);
     Task<Article?> GetByIdIgnoreFiltersAsync(Guid id, CancellationToken cancellationToken = default);
+    Task ReplaceBlocksAsync(Guid articleId, IEnumerable<ArticleBlock> blocks, CancellationToken cancellationToken = default);
 }

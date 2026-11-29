@@ -263,6 +263,7 @@ public static class ServiceCollectionExtensions
         services.AddScoped<IStudentService, StudentService>();
         services.AddScoped<IUserService, UserService>();
         services.AddScoped<IAuthService, AuthService>();
+        services.AddScoped<IClassroomSessionService, ClassroomSessionService>();
 
         return services;
     }

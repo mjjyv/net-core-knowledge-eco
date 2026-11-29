@@ -128,6 +128,11 @@ public class ArticleUpdateDto
     /// Danh sách các thẻ từ khóa (tags) gắn với bài viết.
     /// </summary>
     public List<string> Tags { get; set; } = new();
+
+    /// <summary>
+    /// Mã kiểm soát cập nhật đồng thời (Optimistic Concurrency). Tùy chọn gửi lên để chống ghi đè mất dữ liệu.
+    /// </summary>
+    public Guid? ConcurrencyToken { get; set; }
 }
 
 /// <summary>
@@ -192,6 +197,32 @@ public class ArticleDetailResponseDto : ArticleResponseDto
     /// Slug khía cạnh cấp 2.
     /// </summary>
     public string AspectSlug { get; set; } = string.Empty;
+
+    /// <summary>
+    /// Chuỗi băm SHA-256 của nội dung Markdown phục vụ đối soát toàn vẹn (Phase 16).
+    /// </summary>
+    public string ContentSha256 { get; set; } = string.Empty;
+
+    /// <summary>
+    /// Mã kiểm soát cập nhật đồng thời (Optimistic Concurrency - Phase 16).
+    /// </summary>
+    public Guid ConcurrencyToken { get; set; }
+
+    /// <summary>
+    /// Danh sách khối ngữ nghĩa (data-block-id) được trích xuất từ Markdown (Phase 16).
+    /// </summary>
+    public List<ArticleBlockDto> Blocks { get; set; } = new();
+}
+
+/// <summary>
+/// DTO khối ngữ nghĩa bất biến (data-block-id) của bài viết (Phase 16).
+/// </summary>
+public class ArticleBlockDto
+{
+    public string BlockId { get; set; } = string.Empty;
+    public string BlockType { get; set; } = string.Empty;
+    public int SequenceOrder { get; set; }
+    public string ContentPreview { get; set; } = string.Empty;
 }
 
 /// <summary>
@@ -245,7 +276,9 @@ public class ArticleBundleDto
     public string MarkdownContent { get; set; } = string.Empty;
     public string CategoryPath { get; set; } = string.Empty;
     public string DeepLink { get; set; } = string.Empty;
+    public string ContentSha256 { get; set; } = string.Empty;
     public List<string> Tags { get; set; } = new();
     public List<ArticleAttachmentLinkDto> Attachments { get; set; } = new();
+    public List<ArticleBlockDto> Blocks { get; set; } = new();
     public DateTime ExportedAt { get; set; } = DateTime.UtcNow;
 }

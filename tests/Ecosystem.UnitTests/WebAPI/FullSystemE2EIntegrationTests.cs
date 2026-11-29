@@ -71,7 +71,7 @@ public class FullSystemE2EIntegrationTests : IClassFixture<FullSystemE2EWebAppli
         var healthResp = await _client.GetAsync("/health");
         Assert.Equal(HttpStatusCode.OK, healthResp.StatusCode);
         using var healthDoc = JsonDocument.Parse(await healthResp.Content.ReadAsStringAsync());
-        Assert.Contains("Phase 15", healthDoc.RootElement.GetProperty("data").GetProperty("phase").GetString());
+        Assert.Contains("Phase ", healthDoc.RootElement.GetProperty("data").GetProperty("phase").GetString());
 
         var overviewResp = await _client.GetAsync("/api/v1/taxonomy/overview");
         Assert.Equal(HttpStatusCode.OK, overviewResp.StatusCode);

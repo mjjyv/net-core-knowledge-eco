@@ -29,6 +29,17 @@ namespace Ecosystem.Infrastructure.Migrations
                     b.Property<Guid>("CategoryId")
                         .HasColumnType("TEXT");
 
+                    b.Property<Guid>("ConcurrencyToken")
+                        .IsConcurrencyToken()
+                        .HasColumnType("TEXT");
+
+                    b.Property<string>("ContentSha256")
+                        .IsRequired()
+                        .ValueGeneratedOnAdd()
+                        .HasMaxLength(64)
+                        .HasColumnType("TEXT")
+                        .HasDefaultValue("");
+
                     b.Property<DateTime>("CreatedAt")
                         .HasColumnType("TEXT");
 
@@ -96,6 +107,54 @@ namespace Ecosystem.Infrastructure.Migrations
                         .HasDatabaseName("IX_Articles_Status");
 
                     b.ToTable("Articles", (string)null);
+                });
+
+            modelBuilder.Entity("Ecosystem.Domain.Entities.ArticleBlock", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("TEXT");
+
+                    b.Property<Guid>("ArticleId")
+                        .HasColumnType("TEXT");
+
+                    b.Property<string>("BlockId")
+                        .IsRequired()
+                        .HasMaxLength(80)
+                        .HasColumnType("TEXT");
+
+                    b.Property<string>("BlockType")
+                        .IsRequired()
+                        .HasMaxLength(32)
+                        .HasColumnType("TEXT");
+
+                    b.Property<string>("ContentPreview")
+                        .IsRequired()
+                        .HasMaxLength(200)
+                        .HasColumnType("TEXT");
+
+                    b.Property<DateTime>("CreatedAt")
+                        .HasColumnType("TEXT");
+
+                    b.Property<bool>("IsDeleted")
+                        .HasColumnType("INTEGER");
+
+                    b.Property<int>("SequenceOrder")
+                        .HasColumnType("INTEGER");
+
+                    b.Property<DateTime?>("UpdatedAt")
+                        .HasColumnType("TEXT");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("ArticleId", "BlockId")
+                        .IsUnique()
+                        .HasDatabaseName("IX_ArticleBlocks_ArticleId_BlockId");
+
+                    b.HasIndex("ArticleId", "SequenceOrder")
+                        .HasDatabaseName("IX_ArticleBlocks_ArticleId_SequenceOrder");
+
+                    b.ToTable("ArticleBlocks", (string)null);
                 });
 
             modelBuilder.Entity("Ecosystem.Domain.Entities.Aspect", b =>
@@ -204,6 +263,13 @@ namespace Ecosystem.Infrastructure.Migrations
                         .ValueGeneratedOnAdd()
                         .HasColumnType("TEXT");
 
+                    b.Property<string>("ActiveBlockId")
+                        .HasMaxLength(100)
+                        .HasColumnType("TEXT");
+
+                    b.Property<Guid?>("ArticleId")
+                        .HasColumnType("TEXT");
+
                     b.Property<DateTime>("CreatedAt")
                         .HasColumnType("TEXT");
 
@@ -215,6 +281,11 @@ namespace Ecosystem.Infrastructure.Migrations
 
                     b.Property<bool>("IsDeleted")
                         .HasColumnType("INTEGER");
+
+                    b.Property<bool>("IsSpotlightActive")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("INTEGER")
+                        .HasDefaultValue(false);
 
                     b.Property<string>("RoomCode")
                         .IsRequired()
@@ -236,6 +307,12 @@ namespace Ecosystem.Infrastructure.Migrations
                         .HasColumnType("TEXT");
 
                     b.HasKey("Id");
+
+                    b.HasIndex("ArticleId")
+                        .HasDatabaseName("IX_ClassroomSessions_ArticleId");
+
+                    b.HasIndex("EndedAt")
+                        .HasDatabaseName("IX_ClassroomSessions_EndedAt");
 
                     b.HasIndex("HostId")
                         .HasDatabaseName("IX_ClassroomSessions_HostId");
@@ -288,6 +365,52 @@ namespace Ecosystem.Infrastructure.Migrations
                         .HasDatabaseName("IX_RefreshTokens_UserId");
 
                     b.ToTable("RefreshTokens", (string)null);
+                });
+
+            modelBuilder.Entity("Ecosystem.Domain.Entities.SessionParticipant", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("TEXT");
+
+                    b.Property<bool>("CanInteract")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("INTEGER")
+                        .HasDefaultValue(false);
+
+                    b.Property<DateTime>("CreatedAt")
+                        .HasColumnType("TEXT");
+
+                    b.Property<bool>("IsDeleted")
+                        .HasColumnType("INTEGER");
+
+                    b.Property<DateTime>("JoinedAtUtc")
+                        .HasColumnType("TEXT");
+
+                    b.Property<DateTime?>("PermissionExpiresAtUtc")
+                        .HasColumnType("TEXT");
+
+                    b.Property<int>("Role")
+                        .HasColumnType("INTEGER");
+
+                    b.Property<Guid>("SessionId")
+                        .HasColumnType("TEXT");
+
+                    b.Property<DateTime?>("UpdatedAt")
+                        .HasColumnType("TEXT");
+
+                    b.Property<Guid>("UserId")
+                        .HasColumnType("TEXT");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("UserId");
+
+                    b.HasIndex("SessionId", "UserId")
+                        .IsUnique()
+                        .HasDatabaseName("IX_SessionParticipants_SessionId_UserId");
+
+                    b.ToTable("SessionParticipants", (string)null);
                 });
 
             modelBuilder.Entity("Ecosystem.Domain.Entities.Student", b =>
@@ -444,6 +567,17 @@ namespace Ecosystem.Infrastructure.Migrations
                     b.Navigation("Category");
                 });
 
+            modelBuilder.Entity("Ecosystem.Domain.Entities.ArticleBlock", b =>
+                {
+                    b.HasOne("Ecosystem.Domain.Entities.Article", "Article")
+                        .WithMany("Blocks")
+                        .HasForeignKey("ArticleId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+
+                    b.Navigation("Article");
+                });
+
             modelBuilder.Entity("Ecosystem.Domain.Entities.Aspect", b =>
                 {
                     b.HasOne("Ecosystem.Domain.Entities.Topic", "Topic")
@@ -468,11 +602,18 @@ namespace Ecosystem.Infrastructure.Migrations
 
             modelBuilder.Entity("Ecosystem.Domain.Entities.ClassroomSession", b =>
                 {
+                    b.HasOne("Ecosystem.Domain.Entities.Article", "Article")
+                        .WithMany("ClassroomSessions")
+                        .HasForeignKey("ArticleId")
+                        .OnDelete(DeleteBehavior.Restrict);
+
                     b.HasOne("Ecosystem.Domain.Entities.User", "Host")
                         .WithMany("HostedSessions")
                         .HasForeignKey("HostId")
                         .OnDelete(DeleteBehavior.Restrict)
                         .IsRequired();
+
+                    b.Navigation("Article");
 
                     b.Navigation("Host");
                 });
@@ -488,6 +629,32 @@ namespace Ecosystem.Infrastructure.Migrations
                     b.Navigation("User");
                 });
 
+            modelBuilder.Entity("Ecosystem.Domain.Entities.SessionParticipant", b =>
+                {
+                    b.HasOne("Ecosystem.Domain.Entities.ClassroomSession", "Session")
+                        .WithMany("Participants")
+                        .HasForeignKey("SessionId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+
+                    b.HasOne("Ecosystem.Domain.Entities.User", "User")
+                        .WithMany("SessionParticipations")
+                        .HasForeignKey("UserId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+
+                    b.Navigation("Session");
+
+                    b.Navigation("User");
+                });
+
+            modelBuilder.Entity("Ecosystem.Domain.Entities.Article", b =>
+                {
+                    b.Navigation("Blocks");
+
+                    b.Navigation("ClassroomSessions");
+                });
+
             modelBuilder.Entity("Ecosystem.Domain.Entities.Aspect", b =>
                 {
                     b.Navigation("Categories");
@@ -496,6 +663,11 @@ namespace Ecosystem.Infrastructure.Migrations
             modelBuilder.Entity("Ecosystem.Domain.Entities.Category", b =>
                 {
                     b.Navigation("Articles");
+                });
+
+            modelBuilder.Entity("Ecosystem.Domain.Entities.ClassroomSession", b =>
+                {
+                    b.Navigation("Participants");
                 });
 
             modelBuilder.Entity("Ecosystem.Domain.Entities.Topic", b =>
@@ -510,6 +682,8 @@ namespace Ecosystem.Infrastructure.Migrations
                     b.Navigation("HostedSessions");
 
                     b.Navigation("RefreshTokens");
+
+                    b.Navigation("SessionParticipations");
                 });
 #pragma warning restore 612, 618
         }

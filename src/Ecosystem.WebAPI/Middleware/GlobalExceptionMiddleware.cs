@@ -58,6 +58,7 @@ public class GlobalExceptionMiddleware
         var (statusCode, title, isServerError) = exception switch
         {
             EntityNotFoundException or KeyNotFoundException => (HttpStatusCode.NotFound, "Tài nguyên không tìm thấy", false),
+            ConcurrencyConflictException => (HttpStatusCode.Conflict, "Xung đột cập nhật đồng thời", false),
             ArgumentException or DomainException or FormatException => (HttpStatusCode.BadRequest, "Yêu cầu không hợp lệ", false),
             UnauthorizedAccessException => (HttpStatusCode.Unauthorized, "Không có quyền truy cập", false),
             OperationCanceledException => ((HttpStatusCode)499, "Yêu cầu đã bị hủy bởi client", false),

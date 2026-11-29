@@ -33,6 +33,15 @@ public class ArticleConfiguration : IEntityTypeConfiguration<Article>
         builder.Property(a => a.MarkdownContent)
             .IsRequired();
 
+        builder.Property(a => a.ContentSha256)
+            .IsRequired()
+            .HasMaxLength(64)
+            .HasDefaultValue(string.Empty);
+
+        builder.Property(a => a.ConcurrencyToken)
+            .IsRequired()
+            .IsConcurrencyToken();
+
         builder.Property(a => a.Status)
             .IsRequired();
 

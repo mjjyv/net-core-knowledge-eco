@@ -30,12 +30,29 @@ public class ClassroomSessionConfiguration : IEntityTypeConfiguration<ClassroomS
         builder.Property(s => s.Status)
             .IsRequired();
 
+        builder.Property(s => s.IsSpotlightActive)
+            .HasDefaultValue(false);
+
+        builder.Property(s => s.ActiveBlockId)
+            .HasMaxLength(100);
+
         builder.HasIndex(s => s.HostId)
             .HasDatabaseName("IX_ClassroomSessions_HostId");
+
+        builder.HasIndex(s => s.ArticleId)
+            .HasDatabaseName("IX_ClassroomSessions_ArticleId");
+
+        builder.HasIndex(s => s.EndedAt)
+            .HasDatabaseName("IX_ClassroomSessions_EndedAt");
 
         builder.HasOne(s => s.Host)
             .WithMany(u => u.HostedSessions)
             .HasForeignKey(s => s.HostId)
+            .OnDelete(DeleteBehavior.Restrict);
+
+        builder.HasOne(s => s.Article)
+            .WithMany(a => a.ClassroomSessions)
+            .HasForeignKey(s => s.ArticleId)
             .OnDelete(DeleteBehavior.Restrict);
     }
 }

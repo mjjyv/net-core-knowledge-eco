@@ -5,6 +5,7 @@ using Ecosystem.Application.DTOs;
 using Ecosystem.Application.Interfaces;
 using Ecosystem.Application.Mappers;
 using Ecosystem.Domain.Entities;
+using Ecosystem.Domain.Exceptions;
 using Ecosystem.Domain.Interfaces;
 using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Logging.Abstractions;
@@ -167,22 +168,27 @@ public class ArticleService : IArticleService
             throw new InvalidOperationException($"Slug '{targetSlug}' đã tồn tại trong hệ sinh thái. Vui lòng chọn slug khác hoặc đổi tiêu đề.");
         }
 
-        // 5. Tự động tính Reading Time
+        // 5. Tự động tính Reading Time, SHA-256, ConcurrencyToken & bóc tách khối ngữ nghĩa DOM
         var readingTime = CalculateReadingTime(dto.ReadingTimeMinutes, dto.MarkdownContent);
+        var articleId = Guid.NewGuid();
+        var blocks = MarkdownBlockExtractor.ExtractBlocks(articleId, dto.MarkdownContent);
 
         var article = new Article
         {
-            Id = Guid.NewGuid(),
+            Id = articleId,
             CategoryId = dto.CategoryId,
             AuthorId = authorId,
             Title = dto.Title.Trim(),
             Slug = targetSlug,
             Summary = dto.Summary?.Trim() ?? string.Empty,
             MarkdownContent = dto.MarkdownContent,
+            ContentSha256 = HashHelper.ComputeSha256Hex(dto.MarkdownContent),
+            ConcurrencyToken = Guid.NewGuid(),
             Status = dto.Status,
             ViewCount = 0,
             ReadingTimeMinutes = readingTime,
             TagsJson = ArticleMappingExtensions.SerializeTags(dto.Tags),
+            Blocks = blocks,
             CreatedAt = DateTime.UtcNow
         };
 
@@ -202,6 +208,13 @@ public class ArticleService : IArticleService
         if (article == null)
         {
             return null;
+        }
+
+        // 0. Kiểm tra Optimistic Concurrency Token nếu Client gửi kèm
+        if (dto.ConcurrencyToken.HasValue && dto.ConcurrencyToken.Value != article.ConcurrencyToken)
+        {
+            throw new ConcurrencyConflictException(
+                $"Bài viết '{id}' đã được người khác cập nhật trước đó. Vui lòng tải lại phiên bản mới nhất trước khi lưu.");
         }
 
         // 1. Kiểm tra CategoryId hợp lệ
@@ -227,15 +240,20 @@ public class ArticleService : IArticleService
             throw new InvalidOperationException($"Slug '{targetSlug}' đã tồn tại cho một bài viết khác.");
         }
 
-        // 4. Cập nhật thuộc tính
+        // 4. Cập nhật thuộc tính, SHA-256, xoay vòng ConcurrencyToken & đồng bộ ArticleBlocks
         article.CategoryId = dto.CategoryId;
         article.Title = dto.Title.Trim();
         article.Slug = targetSlug;
         article.Summary = dto.Summary?.Trim() ?? string.Empty;
         article.MarkdownContent = dto.MarkdownContent;
+        article.ContentSha256 = HashHelper.ComputeSha256Hex(dto.MarkdownContent);
+        article.ConcurrencyToken = Guid.NewGuid();
         article.Status = dto.Status;
         article.ReadingTimeMinutes = CalculateReadingTime(dto.ReadingTimeMinutes, dto.MarkdownContent);
         article.TagsJson = ArticleMappingExtensions.SerializeTags(dto.Tags);
+
+        var extractedBlocks = MarkdownBlockExtractor.ExtractBlocks(id, dto.MarkdownContent);
+        await _unitOfWork.Articles.ReplaceBlocksAsync(id, extractedBlocks, cancellationToken);
 
         _unitOfWork.Articles.Update(article);
         await _unitOfWork.SaveChangesAsync(cancellationToken);
@@ -316,6 +334,26 @@ public class ArticleService : IArticleService
             })
             .ToList();
 
+        var contentSha = !string.IsNullOrEmpty(article.ContentSha256)
+            ? article.ContentSha256
+            : HashHelper.ComputeSha256Hex(markdown);
+
+        var blocks = (article.Blocks != null && article.Blocks.Count > 0)
+            ? article.Blocks.OrderBy(b => b.SequenceOrder).Select(b => new ArticleBlockDto
+            {
+                BlockId = b.BlockId,
+                BlockType = b.BlockType,
+                SequenceOrder = b.SequenceOrder,
+                ContentPreview = b.ContentPreview
+            }).ToList()
+            : MarkdownBlockExtractor.ExtractBlocks(article.Id, markdown).Select(b => new ArticleBlockDto
+            {
+                BlockId = b.BlockId,
+                BlockType = b.BlockType,
+                SequenceOrder = b.SequenceOrder,
+                ContentPreview = b.ContentPreview
+            }).ToList();
+
         return new ArticleBundleDto
         {
             ArticleId = article.Id,
@@ -324,8 +362,10 @@ public class ArticleService : IArticleService
             MarkdownContent = markdown,
             CategoryPath = $"{topicSlug}/{aspectSlug}/{categorySlug}",
             DeepLink = $"ecosystem://article/{article.Slug}",
+            ContentSha256 = contentSha,
             Tags = ArticleMappingExtensions.ParseTags(article.TagsJson),
             Attachments = attachments,
+            Blocks = blocks,
             ExportedAt = DateTime.UtcNow
         };
     }

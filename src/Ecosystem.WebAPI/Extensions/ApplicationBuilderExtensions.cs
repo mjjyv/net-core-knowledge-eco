@@ -1,4 +1,5 @@
 using Ecosystem.WebAPI.Middleware;
+using Scalar.AspNetCore;
 
 namespace Ecosystem.WebAPI.Extensions;
 
@@ -38,6 +39,15 @@ public static class ApplicationBuilderExtensions
             c.EnablePersistAuthorization();
             c.EnableFilter();
         });
+
+        if (app is IEndpointRouteBuilder endpoints)
+        {
+            endpoints.MapScalarApiReference(options =>
+            {
+                options.Title = "The Ecosystem API Reference (Scalar OpenAPI 3.0)";
+                options.OpenApiRoutePattern = "/swagger/{documentName}/swagger.json";
+            });
+        }
 
         return app;
     }
