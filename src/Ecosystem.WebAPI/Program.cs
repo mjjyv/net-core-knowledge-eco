@@ -11,22 +11,32 @@ using Microsoft.Extensions.Options;
 
 const string seedPaginationFlag = "--seed-pagination-articles";
 const string seedUsersFlag = "--seed-pagination-users";
+const string redistributeFlag = "--redistribute-demo-article-authors";
+const string forceRedistributeFlag = "--force-demo-article-authors";
 var seedPaginationArticles = args.Contains(seedPaginationFlag, StringComparer.Ordinal);
 var seedPaginationUsers = args.Contains(seedUsersFlag, StringComparer.Ordinal);
-if (seedPaginationArticles && seedPaginationUsers)
+var redistributeDemoAuthors = args.Contains(redistributeFlag, StringComparer.Ordinal);
+var forceRedistribute = args.Contains(forceRedistributeFlag, StringComparer.Ordinal);
+if (new[] { seedPaginationArticles, seedPaginationUsers, redistributeDemoAuthors }.Count(value => value) > 1
+    || (forceRedistribute && !redistributeDemoAuthors))
 {
     throw new ArgumentException("Chỉ chạy một lệnh seed mỗi lần.");
 }
 
-var builder = WebApplication.CreateBuilder(args.Where(arg => arg != seedPaginationFlag && arg != seedUsersFlag).ToArray());
+var builder = WebApplication.CreateBuilder(args.Where(arg =>
+    arg != seedPaginationFlag && arg != seedUsersFlag && arg != redistributeFlag && arg != forceRedistributeFlag).ToArray());
 
-if (seedPaginationArticles || seedPaginationUsers)
+if (seedPaginationArticles || seedPaginationUsers || redistributeDemoAuthors)
 {
     builder.Services.AddInfrastructureServices(builder.Configuration);
     await using var seedApp = builder.Build();
     await using var scope = seedApp.Services.CreateAsyncScope();
     var db = scope.ServiceProvider.GetRequiredService<ApplicationDbContext>();
-    if (seedPaginationUsers)
+    if (redistributeDemoAuthors)
+    {
+        await DemoArticleAuthorRedistributor.RunAsync(db, forceRedistribute);
+    }
+    else if (seedPaginationUsers)
     {
         await UserPaginationDemoSeeder.SeedAsync(db, scope.ServiceProvider.GetRequiredService<IPasswordHasher>());
     }
