@@ -7,17 +7,27 @@ using Microsoft.AspNetCore.SignalR;
 namespace Ecosystem.WebAPI.Hubs;
 
 /// <summary>
-/// SignalR Hub điều phối phiên lớp học trực tuyến theo thời gian thực (/hubs/classroom - Phase 14).
-/// Phân quyền Host/Presenter cho chuyển slide và hỗ trợ giơ tay + Heartbeat Eviction Policy 30s.
+/// SignalR Hub điều phối phiên lớp học trực tuyến theo thời gian thực (/hubs/classroom - Phase 14 &amp; Phase 17A).
+/// Hỗ trợ Spotlight Mode, cấp/thu hồi quyền tương tác 60s, chuyển slide, giơ tay và Heartbeat Eviction 30s.
 /// </summary>
 [Authorize]
 public class ClassroomHub : Hub
 {
     private readonly IClassroomPresenceTracker _presenceTracker;
+    private readonly IRealtimePresenceCache? _presenceCache;
 
     public ClassroomHub(IClassroomPresenceTracker presenceTracker)
+        : this(presenceTracker, null)
+    {
+    }
+
+    [ActivatorUtilitiesConstructor]
+    public ClassroomHub(
+        IClassroomPresenceTracker presenceTracker,
+        IRealtimePresenceCache? presenceCache = null)
     {
         _presenceTracker = presenceTracker;
+        _presenceCache = presenceCache;
     }
 
     public async Task<IReadOnlyList<ClassroomParticipantDto>> JoinClassroom(string roomCode)
@@ -34,6 +44,14 @@ public class ClassroomHub : Hub
         await Groups.AddToGroupAsync(Context.ConnectionId, GetRoomGroup(normalizedRoom));
 
         await Clients.Group(GetRoomGroup(normalizedRoom)).SendAsync("ParticipantJoined", participant);
+
+        // Đồng bộ lại trạng thái Spotlight hiện hành cho người mới tham gia (nếu có)
+        var currentSpotlight = _presenceCache?.GetSpotlightState(normalizedRoom);
+        if (currentSpotlight != null)
+        {
+            await Clients.Caller.SendAsync("SpotlightModeChanged", currentSpotlight);
+        }
+
         return _presenceTracker.GetRoomParticipants(normalizedRoom);
     }
 
@@ -67,12 +85,7 @@ public class ClassroomHub : Hub
             throw new HubException("Thiếu mã phòng học (RoomCode) khi đồng bộ slide.");
         }
 
-        var isAllowed = Context.User?.IsInRole(AuthConstants.Roles.Host) == true
-                        || Context.User?.IsInRole(AuthConstants.Roles.Presenter) == true;
-        if (!isAllowed)
-        {
-            throw new HubException("Chỉ Host hoặc Presenter mới được phép điều khiển chuyển slide.");
-        }
+        EnsureHostOrPresenter("chuyển slide");
 
         var (_, username, _) = HubIdentityHelper.ExtractIdentity(Context);
         var normalizedRoom = state.RoomCode.Trim();
@@ -88,6 +101,96 @@ public class ClassroomHub : Hub
         };
 
         await Clients.Group(GetRoomGroup(normalizedRoom)).SendAsync("ReceiveSlideChange", broadcastState);
+    }
+
+    /// <summary>
+    /// Bật/tắt Chế độ Lớp học (Spotlight Mode) — khóa cuộn theo Host và bật Audience Cursor Suppression.
+    /// </summary>
+    public async Task SetSpotlightMode(string roomCode, bool isActive, string? activeBlockId = null)
+    {
+        if (string.IsNullOrWhiteSpace(roomCode))
+        {
+            throw new HubException("Mã phòng học (roomCode) không được để trống.");
+        }
+
+        EnsureHostOrPresenter("bật/tắt chế độ Spotlight");
+
+        var (_, username, _) = HubIdentityHelper.ExtractIdentity(Context);
+        var normalizedRoom = roomCode.Trim();
+        var state = new SpotlightStateDto
+        {
+            RoomCode = normalizedRoom,
+            IsSpotlightActive = isActive,
+            ActiveBlockId = string.IsNullOrWhiteSpace(activeBlockId) ? null : activeBlockId.Trim(),
+            UpdatedBy = username,
+            UpdatedAtUtc = DateTime.UtcNow
+        };
+
+        _presenceCache?.SetSpotlightState(normalizedRoom, state);
+        await Clients.Group(GetRoomGroup(normalizedRoom)).SendAsync("SpotlightModeChanged", state);
+    }
+
+    /// <summary>
+    /// Phát sóng vị trí khối DOM hiện tại của giảng viên để màn hình học viên cuộn mượt theo.
+    /// </summary>
+    public async Task BroadcastSpotlightLocation(string roomCode, string blockId)
+    {
+        if (string.IsNullOrWhiteSpace(roomCode) || string.IsNullOrWhiteSpace(blockId))
+        {
+            throw new HubException("RoomCode và BlockId không được để trống khi điều hướng Spotlight.");
+        }
+
+        EnsureHostOrPresenter("điều hướng vị trí Spotlight");
+
+        var (_, username, _) = HubIdentityHelper.ExtractIdentity(Context);
+        var normalizedRoom = roomCode.Trim();
+        var existing = _presenceCache?.GetSpotlightState(normalizedRoom);
+        var state = new SpotlightStateDto
+        {
+            RoomCode = normalizedRoom,
+            IsSpotlightActive = existing?.IsSpotlightActive ?? true,
+            ActiveBlockId = blockId.Trim(),
+            UpdatedBy = username,
+            UpdatedAtUtc = DateTime.UtcNow
+        };
+
+        _presenceCache?.SetSpotlightState(normalizedRoom, state);
+        await Clients.Group(GetRoomGroup(normalizedRoom)).SendAsync("SpotlightLocationMoved", state);
+    }
+
+    /// <summary>
+    /// Cấp hoặc thu hồi quyền tương tác tạm thời (mặc định 60 giây) cho học viên đang giơ tay phát biểu.
+    /// </summary>
+    public async Task GrantInteractivePermission(string roomCode, string targetUserId, int durationSeconds = 60)
+    {
+        if (string.IsNullOrWhiteSpace(roomCode) || string.IsNullOrWhiteSpace(targetUserId))
+        {
+            throw new HubException("RoomCode và targetUserId không được để trống.");
+        }
+
+        EnsureHostOrPresenter("cấp quyền tương tác học viên");
+
+        var normalizedRoom = roomCode.Trim();
+        var grant = durationSeconds > 0;
+        var clampedDuration = grant ? Math.Clamp(durationSeconds, 5, 600) : 0;
+        var updatedList = _presenceTracker.SetUserInteractionPermission(
+            normalizedRoom,
+            targetUserId.Trim(),
+            grant,
+            grant ? TimeSpan.FromSeconds(clampedDuration) : null);
+
+        var first = updatedList.FirstOrDefault();
+        var payload = new InteractivePermissionDto
+        {
+            RoomCode = normalizedRoom,
+            UserId = targetUserId.Trim(),
+            Username = first?.Username ?? string.Empty,
+            CanInteract = first?.CanInteract ?? grant,
+            DurationSeconds = clampedDuration,
+            ExpiresAtUtc = first?.PermissionExpiresAtUtc
+        };
+
+        await Clients.Group(GetRoomGroup(normalizedRoom)).SendAsync("InteractivePermissionUpdated", payload);
     }
 
     public async Task HandRaise(string userId)
@@ -122,6 +225,16 @@ public class ClassroomHub : Hub
         }
 
         await base.OnDisconnectedAsync(exception);
+    }
+
+    private void EnsureHostOrPresenter(string actionDescription)
+    {
+        var isAllowed = Context.User?.IsInRole(AuthConstants.Roles.Host) == true
+                        || Context.User?.IsInRole(AuthConstants.Roles.Presenter) == true;
+        if (!isAllowed)
+        {
+            throw new HubException($"Chỉ Host hoặc Presenter mới được phép {actionDescription}.");
+        }
     }
 
     public static string GetRoomGroup(string roomCode) => $"room:{roomCode.Trim()}";

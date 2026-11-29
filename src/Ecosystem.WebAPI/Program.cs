@@ -79,7 +79,7 @@ app.MapGet("/health", () => Results.Ok(ApiResponse<object>.Ok(new
 {
     status = "Healthy",
     service = "TheEcosystem.WebAPI",
-    phase = "Phase 16: Nâng Cấp Lõi Dữ Liệu & Nền Tảng Backend (Schema v2)",
+    phase = "Phase 17A: SignalR Realtime Engine (MessagePack, Spotlight 60s & Yjs CRDT Relay)",
     environment = app.Environment.EnvironmentName,
     serverTimeUtc = DateTime.UtcNow
 }, "Hệ thống đang hoạt động bình thường.")))

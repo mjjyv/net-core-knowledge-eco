@@ -3,7 +3,8 @@ using System.ComponentModel.DataAnnotations;
 namespace Ecosystem.Application.DTOs;
 
 /// <summary>
-/// Tọa độ con trỏ thời gian thực do client gửi lên CollaborationHub.
+/// Tọa độ con trỏ thời gian thực do client gửi lên CollaborationHub (Phase 14 &amp; Phase 17A).
+/// Hỗ trợ neo tọa độ tương đối theo khối DOM (RelativeX, RelativeY in [0.0, 1.0]) và vùng bôi đen.
 /// </summary>
 public class CursorPositionDto
 {
@@ -14,6 +15,17 @@ public class CursorPositionDto
     public double Y { get; set; }
     public double BlockPercent { get; set; }
     public string? NodeId { get; set; }
+
+    public double RelativeX { get; set; }
+    public double RelativeY { get; set; }
+    public string? BlockId { get; set; }
+    public int? SelectionStart { get; set; }
+    public int? SelectionEnd { get; set; }
+
+    /// <summary>
+    /// Mã phòng học tùy chọn để áp dụng Audience Cursor Suppression khi Spotlight Mode đang bật.
+    /// </summary>
+    public string? RoomCode { get; set; }
 }
 
 /// <summary>
@@ -29,11 +41,16 @@ public class UserCursorDto
     public double Y { get; set; }
     public double BlockPercent { get; set; }
     public string? NodeId { get; set; }
+    public double RelativeX { get; set; }
+    public double RelativeY { get; set; }
+    public string? BlockId { get; set; }
+    public int? SelectionStart { get; set; }
+    public int? SelectionEnd { get; set; }
     public DateTime UpdatedAtUtc { get; set; } = DateTime.UtcNow;
 }
 
 /// <summary>
-/// Tin nhắn nổi ngữ cảnh gắn theo khối nội dung trên tài liệu cộng tác.
+/// Tin nhắn nổi ngữ cảnh gắn theo khối nội dung trên tài liệu cộng tác (TTL mặc định 8s trên DOM).
 /// </summary>
 public class FloatingMessageDto
 {
@@ -51,6 +68,7 @@ public class FloatingMessageDto
 
     public string? AnchorBlockId { get; set; }
     public double OffsetY { get; set; }
+    public int TtlSeconds { get; set; } = 8;
     public DateTime SentAtUtc { get; set; } = DateTime.UtcNow;
 }
 
@@ -91,6 +109,33 @@ public class ClassroomParticipantDto
     public string Username { get; set; } = string.Empty;
     public string Role { get; set; } = string.Empty;
     public string RoomCode { get; set; } = string.Empty;
+    public bool CanInteract { get; set; }
+    public DateTime? PermissionExpiresAtUtc { get; set; }
     public DateTime JoinedAtUtc { get; set; }
     public DateTime LastHeartbeatUtc { get; set; }
+}
+
+/// <summary>
+/// Trạng thái chế độ lớp học (Spotlight Mode) đồng bộ vị trí khối kiến thức cho cả lớp (Phase 17A).
+/// </summary>
+public class SpotlightStateDto
+{
+    public string RoomCode { get; set; } = string.Empty;
+    public bool IsSpotlightActive { get; set; }
+    public string? ActiveBlockId { get; set; }
+    public string UpdatedBy { get; set; } = string.Empty;
+    public DateTime UpdatedAtUtc { get; set; } = DateTime.UtcNow;
+}
+
+/// <summary>
+/// Sự kiện cấp hoặc thu hồi quyền tương tác tạm thời (60s) cho học viên trong ClassroomHub (Phase 17A).
+/// </summary>
+public class InteractivePermissionDto
+{
+    public string RoomCode { get; set; } = string.Empty;
+    public string UserId { get; set; } = string.Empty;
+    public string Username { get; set; } = string.Empty;
+    public bool CanInteract { get; set; }
+    public int DurationSeconds { get; set; }
+    public DateTime? ExpiresAtUtc { get; set; }
 }

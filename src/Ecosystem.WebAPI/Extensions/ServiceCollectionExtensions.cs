@@ -361,11 +361,14 @@ public static class ServiceCollectionExtensions
     }
 
     /// <summary>
-    /// Đăng ký SignalR Hubs, bộ theo dõi hiện diện phòng học và dịch vụ nền Eviction Policy 30s (Buổi 14).
+    /// Đăng ký SignalR Hubs (JSON + MessagePack), IMemoryCache (TTL 30s), bộ theo dõi hiện diện
+    /// và dịch vụ nền Eviction 30s + Auto-Revoke 60s (Buổi 14 &amp; Phase 17A).
     /// </summary>
     public static IServiceCollection AddRealtimeServices(this IServiceCollection services)
     {
-        services.AddSignalR();
+        services.AddMemoryCache();
+        services.AddSignalR().AddMessagePackProtocol();
+        services.AddSingleton<IRealtimePresenceCache, MemoryCachePresenceService>();
         services.AddSingleton<IClassroomPresenceTracker, ClassroomPresenceTracker>();
         services.AddHostedService<ClassroomHeartbeatMonitorService>();
 
