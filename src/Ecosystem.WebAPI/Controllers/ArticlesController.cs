@@ -32,7 +32,7 @@ public class ArticlesController : ControllerBase
     /// <summary>
     /// Lấy danh sách các bài viết tri thức có phân trang (Skip/Take), lọc đa chiều, tìm kiếm từ khóa và sắp xếp động (kèm Header X-Pagination).
     /// </summary>
-    /// <param name="query">Tham số truy vấn (PageNumber, PageSize, CategoryId, AspectId, TopicId, AuthorId, Status, SearchTerm, SortBy, IsDescending).</param>
+    /// <param name="query">Tham số truy vấn (Page hoặc PageNumber, PageSize, CategoryId, AspectId, TopicId, AuthorId, Status, SearchTerm, SortBy, IsDescending).</param>
     /// <param name="cancellationToken">Token hủy bất đồng bộ.</param>
     /// <returns>Kết quả phân trang PagedResult&lt;ArticleResponseDto&gt; kèm header X-Pagination.</returns>
     /// <response code="200">Lấy danh sách bài viết phân trang thành công.</response>
@@ -43,6 +43,11 @@ public class ArticlesController : ControllerBase
         [FromQuery] ArticleFilterQuery query,
         CancellationToken cancellationToken = default)
     {
+        if (query.Page is int page)
+        {
+            query.PageNumber = page;
+        }
+
         var pagedResult = await _articleService.GetPagedAsync(query, cancellationToken);
 
         if (Response != null)

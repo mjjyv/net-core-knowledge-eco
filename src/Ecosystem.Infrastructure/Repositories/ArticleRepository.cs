@@ -51,10 +51,15 @@ public class ArticleRepository : GenericRepository<Article>, IArticleRepository
         // Thứ tự chuẩn Buổi 11: Filtering -> Searching -> CountAsync -> Sorting -> Skip/Take
         var filteredQuery = BuildFilteredQuery(categoryId, aspectId, topicId, authorId, status, searchTerm);
         var totalCount = await filteredQuery.CountAsync(cancellationToken);
+        var offset = (long)(safePageNumber - 1) * safePageSize;
+        if (offset >= totalCount)
+        {
+            return (Array.Empty<Article>(), totalCount);
+        }
 
         var sortedQuery = ApplySorting(filteredQuery, sortBy, isDescending);
         var items = await sortedQuery
-            .Skip((safePageNumber - 1) * safePageSize)
+            .Skip((int)offset)
             .Take(safePageSize)
             .ToListAsync(cancellationToken);
 
@@ -73,6 +78,7 @@ public class ArticleRepository : GenericRepository<Article>, IArticleRepository
             .AsNoTracking()
             .Include(a => a.Category)
             .Include(a => a.Author)
+            .Where(a => !a.Category.IsDeleted && !a.Author.IsDeleted)
             .AsQueryable();
 
         if (categoryId.HasValue)

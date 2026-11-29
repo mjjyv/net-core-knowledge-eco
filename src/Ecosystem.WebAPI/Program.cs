@@ -8,7 +8,18 @@ using Ecosystem.WebAPI.Hubs;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Options;
 
-var builder = WebApplication.CreateBuilder(args);
+const string seedPaginationFlag = "--seed-pagination-articles";
+var seedPaginationArticles = args.Contains(seedPaginationFlag, StringComparer.Ordinal);
+var builder = WebApplication.CreateBuilder(args.Where(arg => arg != seedPaginationFlag).ToArray());
+
+if (seedPaginationArticles)
+{
+    builder.Services.AddInfrastructureServices(builder.Configuration);
+    await using var seedApp = builder.Build();
+    await using var scope = seedApp.Services.CreateAsyncScope();
+    await ArticlePaginationDemoSeeder.SeedAsync(scope.ServiceProvider.GetRequiredService<ApplicationDbContext>());
+    return;
+}
 
 // 1. Đăng ký Services & Options Pattern vào DI Container
 builder.Services.AddControllers();
@@ -24,6 +35,7 @@ builder.Services.AddRealtimeServices();
 builder.Services.AddIngestionServices();
 
 var app = builder.Build();
+
 
 var features = app.Services.GetRequiredService<IOptions<EcosystemFeaturesOptions>>().Value;
 

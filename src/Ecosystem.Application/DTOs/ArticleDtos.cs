@@ -230,6 +230,9 @@ public class ArticleBlockDto
 /// </summary>
 public class ArticleFilterQuery : PaginationParams
 {
+    /// <summary>Alias cho PageNumber. Khi cả hai được gửi, page được ưu tiên.</summary>
+    public int? Page { get; set; }
+
     /// <summary>
     /// Lọc theo chuyên mục cấp 3 (Category).
     /// </summary>

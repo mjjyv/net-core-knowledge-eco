@@ -18,6 +18,7 @@ interface ArticlesPageProps {
     categoryId?: string;
     topicId?: string;
     page?: string;
+    pageSize?: string;
   }>;
 }
 
@@ -26,12 +27,14 @@ function buildArticlesHref(params: {
   categoryId?: string;
   topicId?: string;
   page?: number;
+  pageSize?: number;
 }): string {
   const sp = new URLSearchParams();
   if (params.q) sp.set("q", params.q);
   if (params.categoryId) sp.set("categoryId", params.categoryId);
   if (params.topicId) sp.set("topicId", params.topicId);
   if (params.page && params.page > 1) sp.set("page", String(params.page));
+  if (params.pageSize && params.pageSize !== 10) sp.set("pageSize", String(params.pageSize));
   const qs = sp.toString();
   return qs ? `/articles?${qs}` : "/articles";
 }
@@ -41,7 +44,10 @@ export default async function ArticlesPage({ searchParams }: ArticlesPageProps) 
   const searchTerm = sp.q?.trim() || undefined;
   const categoryId = sp.categoryId?.trim() || undefined;
   const topicId = sp.topicId?.trim() || undefined;
-  const pageNumber = Math.max(1, Number.parseInt(sp.page ?? "1", 10) || 1);
+  const requestedPage = Math.min(2147483647, Math.max(1, Number.parseInt(sp.page ?? "1", 10) || 1));
+  const size = Number(sp.pageSize);
+  const pageSize = [10, 20, 50].includes(size) ? size : 10;
+  let pageNumber = requestedPage;
 
   const api = createServerApiClient();
   let items: ArticleResponseDto[] = [];
@@ -58,8 +64,8 @@ export default async function ArticlesPage({ searchParams }: ArticlesPageProps) 
         searchTerm,
         categoryId,
         topicId,
-        pageNumber,
-        pageSize: 12,
+        pageNumber: requestedPage,
+        pageSize,
         status: ArticleStatus.Published
       },
       { cache: "no-store" }
@@ -70,6 +76,7 @@ export default async function ArticlesPage({ searchParams }: ArticlesPageProps) 
   if (articlesRes.status === "fulfilled") {
     items = articlesRes.value.data.items;
     totalCount = articlesRes.value.data.totalCount;
+    pageNumber = articlesRes.value.data.pageNumber;
     totalPages = Math.max(1, articlesRes.value.data.totalPages);
     hasPreviousPage = articlesRes.value.data.hasPreviousPage;
     hasNextPage = articlesRes.value.data.hasNextPage;
@@ -118,6 +125,10 @@ export default async function ArticlesPage({ searchParams }: ArticlesPageProps) 
               className="w-full rounded-xl border border-slate-200 bg-white py-2 pr-3 pl-9 text-sm text-slate-900 outline-none focus:border-indigo-500 focus:ring-2 focus:ring-indigo-100"
             />
           </div>
+          <select name="pageSize" defaultValue={pageSize} aria-label="Số bài mỗi trang"
+            className="rounded-xl border border-slate-200 bg-white px-2 py-2 text-sm">
+            {[10, 20, 50].map((size) => <option key={size} value={size}>{size} bài</option>)}
+          </select>
           <button
             type="submit"
             className="rounded-xl bg-indigo-600 px-4 py-2 text-sm font-semibold text-white hover:bg-indigo-700"
@@ -158,9 +169,9 @@ export default async function ArticlesPage({ searchParams }: ArticlesPageProps) 
         </div>
       ) : null}
 
-      {items.length === 0 ? (
+      {loadError ? null : items.length === 0 ? (
         <div className="rounded-2xl border border-dashed border-slate-300 bg-white p-10 text-center text-sm text-slate-500">
-          Không tìm thấy bài viết công khai nào khớp điều kiện lọc.
+          {totalCount > 0 ? "Trang này không có bài viết." : "Không tìm thấy bài viết công khai nào khớp điều kiện lọc."}
         </div>
       ) : (
         <div className="grid gap-5 md:grid-cols-2 lg:grid-cols-3">
@@ -172,7 +183,7 @@ export default async function ArticlesPage({ searchParams }: ArticlesPageProps) 
               <div>
                 <div className="flex items-center justify-between gap-2 text-xs">
                   <Link
-                    href={`/articles?categoryId=${article.categoryId}`}
+                    href={buildArticlesHref({ categoryId: article.categoryId, pageSize })}
                     className="truncate rounded-full bg-indigo-50 px-2.5 py-0.5 font-semibold text-indigo-700 hover:bg-indigo-100"
                   >
                     {article.categoryTitle}
@@ -236,28 +247,29 @@ export default async function ArticlesPage({ searchParams }: ArticlesPageProps) 
                   q: searchTerm,
                   categoryId,
                   topicId,
-                  page: pageNumber - 1
+                  pageSize,
+                  page: Math.min(pageNumber - 1, totalPages)
                 })}
                 className="inline-flex items-center gap-1 rounded-lg border border-slate-200 bg-white px-3 py-1.5 font-semibold text-slate-700 hover:bg-slate-50"
               >
                 <ArrowLeft className="h-3.5 w-3.5" />
                 Trước
               </Link>
-            ) : null}
+            ) : <button type="button" disabled className="px-3 py-1.5 text-slate-400">Trước</button>}
             {hasNextPage ? (
               <Link
                 href={buildArticlesHref({
                   q: searchTerm,
                   categoryId,
                   topicId,
+                  pageSize,
                   page: pageNumber + 1
                 })}
                 className="inline-flex items-center gap-1 rounded-lg border border-slate-200 bg-white px-3 py-1.5 font-semibold text-slate-700 hover:bg-slate-50"
               >
                 Sau
-                <ArrowRight className="h-3.5 w-3.5" />
               </Link>
-            ) : null}
+            ) : <button type="button" disabled className="px-3 py-1.5 text-slate-400">Sau</button>}
           </div>
         </div>
       ) : null}
