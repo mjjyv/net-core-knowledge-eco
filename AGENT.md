@@ -146,6 +146,7 @@ flowchart TD
 - [Tiêu chuẩn Kỹ thuật Mã nguồn & Kiểm thử](file:///home/debv/Documents/100_academy/acad_it_net-core/acad_net-core-project/theEcosystem/docs/standards/engineering-standards.md)
 - [Quy chuẩn Chuẩn hóa Prompt, Tái cấu trúc Cuốn chiếu & Phân tầng Tài liệu](file:///home/debv/Documents/100_academy/acad_it_net-core/acad_net-core-project/theEcosystem/docs/standards/ai-workflow-and-refactoring.md)
 - [Nhật ký Lưu vết Prompt & Nhu cầu (`PROMPT_LOG`)](file:///home/debv/Documents/100_academy/acad_it_net-core/acad_net-core-project/theEcosystem/docs/prompts/PROMPT_LOG.md)
+- [Lộ trình Chặng 2 Web-Only MVP & Chặng 3 Mở rộng (Phase 16–27)](file:///home/debv/Documents/100_academy/acad_it_net-core/acad_net-core-project/theEcosystem/docs/roadmap/WEB_MVP_AND_EXPANSION_ROADMAP.md)
 - [Kế hoạch Tổng thể 15 Phase Nền Tảng](file:///home/debv/Documents/100_academy/acad_it_net-core/acad_net-core-project/theEcosystem/reference-docs/plan/MASTER_PLAN_15_PHASES.md)
 
 ---

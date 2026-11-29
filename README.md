@@ -61,6 +61,7 @@ Dự án được phân rã thành **15 Phase nền tảng**, bám sát và hi�
 
 Xem chi tiết checklist và tiêu chuẩn chuyển tiếp tại:
 - [Kế hoạch 15 Phase Tổng thể](file:///home/debv/Documents/100_academy/acad_it_net-core/acad_net-core-project/theEcosystem/reference-docs/plan/MASTER_PLAN_15_PHASES.md)
+- [Lộ trình Chặng 2 (Web-Only MVP: Phase 16–23) & Chặng 3 (Phase 24–27)](file:///home/debv/Documents/100_academy/acad_it_net-core/acad_net-core-project/theEcosystem/docs/roadmap/WEB_MVP_AND_EXPANSION_ROADMAP.md)
 - [Hồ sơ Nghiệm thu Kỹ thuật Tổng thể (15 Phases)](file:///home/debv/Documents/100_academy/acad_it_net-core/acad_net-core-project/theEcosystem/reference-docs/plan/PROJECT-FINAL-ACCEPTANCE-REPORT.md)
 - [Bộ Postman Collection E2E](file:///home/debv/Documents/100_academy/acad_it_net-core/acad_net-core-project/theEcosystem/reference-docs/guides/postman/TheEcosystem.postman_collection.json) & [Kịch bản Demo / Phản biện](file:///home/debv/Documents/100_academy/acad_it_net-core/acad_net-core-project/theEcosystem/reference-docs/guides/DEFENSE-DEMO-SCRIPT-AND-QA.md)
 
@@ -78,8 +79,10 @@ theEcosystem/
 │   ├── README.md                   # Mục lục và hướng dẫn hệ thống tài liệu
 │   ├── core-analysis/              # Nhận diện & tổng hợp tri thức cốt lõi
 │   ├── architecture/               # Đặc tả Clean Architecture, CSDL EF Core, API & SignalR
-│   ├── roadmap/                    # Bản đồ lộ trình 15 phase nền tảng
-│   └── standards/                  # Tiêu chuẩn lập trình C#, kiểm thử & kỷ luật Git
+│   ├── roadmap/                    # Lộ trình 15 phase nền tảng & Web-Only MVP / Expansion
+│   ├── prompts/                    # Sổ cái lưu vết Prompt đã chuẩn hóa (PROMPT_LOG.md)
+│   ├── update/                     # Staging inbox bản thảo tái định phạm vi (kèm README phân loại)
+│   └── standards/                  # Tiêu chuẩn C#, Kiểm thử, Chuẩn hóa Prompt & Tái cấu trúc cuốn chiếu
 │
 ├── reference-docs/                 # Kho tài nguyên tham khảo gốc & nghiệm thu
 │   ├── src/                        # 15 bài giảng slide, hồ sơ phân tích thiết kế, tiêu chuẩn HEM
