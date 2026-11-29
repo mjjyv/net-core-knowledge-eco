@@ -21,6 +21,7 @@ builder.Services.AddLifetimeDemonstrationServices();
 builder.Services.AddInfrastructureServices(builder.Configuration);
 builder.Services.AddJwtAuthentication(builder.Configuration);
 builder.Services.AddRealtimeServices();
+builder.Services.AddIngestionServices();
 
 var app = builder.Build();
 
@@ -79,7 +80,7 @@ app.MapGet("/health", () => Results.Ok(ApiResponse<object>.Ok(new
 {
     status = "Healthy",
     service = "TheEcosystem.WebAPI",
-    phase = "Phase 17A: SignalR Realtime Engine (MessagePack, Spotlight 60s & Yjs CRDT Relay)",
+    phase = "Phase 17B: Background YouTube Ingestion & Export ZIP Fallback",
     environment = app.Environment.EnvironmentName,
     serverTimeUtc = DateTime.UtcNow
 }, "Hệ thống đang hoạt động bình thường.")))

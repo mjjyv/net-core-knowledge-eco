@@ -149,6 +149,38 @@ public class ArticlesController : ControllerBase
     }
 
     /// <summary>
+    /// Xuất bản gói lưu trữ dự phòng dạng tệp ZIP (Markdown + article-bundle.json + assets/) cho trình duyệt (Phase 17B - UC-WEB-06).
+    /// </summary>
+    /// <param name="id">Mã định danh GUID của bài viết.</param>
+    /// <param name="zipExportService">Dịch vụ đóng gói ZIP được inject từ DI container.</param>
+    /// <param name="cancellationToken">Token hủy bất đồng bộ.</param>
+    /// <returns>Tệp nén application/zip chứa Markdown, metadata JSON và ảnh đính kèm cục bộ.</returns>
+    /// <response code="200">Xuất bản tệp ZIP thành công.</response>
+    /// <response code="404">Không tìm thấy bài viết với Id tương ứng.</response>
+    [HttpGet("{id:guid}/export-zip")]
+    [AllowAnonymous]
+    [Produces("application/zip", "application/problem+json")]
+    [ProducesResponseType(typeof(FileContentResult), StatusCodes.Status200OK)]
+    [ProducesResponseType(typeof(ProblemDetails), StatusCodes.Status404NotFound)]
+    public async Task<IActionResult> ExportZip(
+        [FromRoute] Guid id,
+        [FromServices] IArticleZipExportService zipExportService,
+        CancellationToken cancellationToken = default)
+    {
+        var baseUrl = Request != null ? $"{Request.Scheme}://{Request.Host}" : null;
+        var zipResult = await zipExportService.ExportArticleZipAsync(id, baseUrl, cancellationToken);
+        if (zipResult == null)
+        {
+            return NotFound(CreateProblemDetails(
+                StatusCodes.Status404NotFound,
+                "Không tìm thấy bài viết",
+                $"Không tìm thấy bài viết với mã định danh '{id}' để xuất gói ZIP."));
+        }
+
+        return File(zipResult.ContentBytes, zipResult.ContentType, zipResult.FileName);
+    }
+
+    /// <summary>
     /// Tạo mới một bài viết tri thức Markdown trong hệ sinh thái.
     /// Tự động sinh slug chuẩn SEO từ tiêu đề nếu không truyền và kiểm tra tính duy nhất.
     /// </summary>

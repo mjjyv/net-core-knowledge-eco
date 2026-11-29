@@ -1,0 +1,22 @@
+{
+  "name": "the-ecosystem-monorepo",
+  "version": "1.0.0",
+  "private": true,
+  "packageManager": "pnpm@10.15.0",
+  "engines": {
+    "node": ">=22.0.0",
+    "pnpm": ">=10.0.0"
+  },
+  "scripts": {
+    "dev:web": "pnpm --filter @ecosystem/open-knowledge-web dev",
+    "build:web": "pnpm --filter @ecosystem/open-knowledge-web build",
+    "start:web": "pnpm --filter @ecosystem/open-knowledge-web start",
+    "lint": "pnpm -r --if-present lint",
+    "typecheck": "pnpm -r --if-present typecheck",
+    "test:contracts": "pnpm --filter @ecosystem/contracts test",
+    "test:rich-content": "pnpm --filter @ecosystem/rich-content test",
+    "test:pkm-core": "pnpm --filter @ecosystem/pkm-core test",
+    "test:web": "pnpm --filter @ecosystem/contracts test && pnpm --filter @ecosystem/rich-content test && pnpm --filter @ecosystem/pkm-core test",
+    "test:e2e": "pnpm --filter @ecosystem/open-knowledge-web test:e2e"
+  }
+}

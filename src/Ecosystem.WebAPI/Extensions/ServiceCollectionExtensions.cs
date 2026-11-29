@@ -5,6 +5,7 @@ using Ecosystem.Application.Common;
 using Ecosystem.Application.Interfaces;
 using Ecosystem.Application.Mappings;
 using Ecosystem.Application.Services;
+using Ecosystem.Infrastructure.Services;
 using Ecosystem.WebAPI.Authorization;
 using Ecosystem.WebAPI.Hubs;
 using Ecosystem.WebAPI.Services;
@@ -260,6 +261,7 @@ public static class ServiceCollectionExtensions
         services.AddScoped<ITaxonomyOverviewService, TaxonomyOverviewService>();
         services.AddScoped<ITaxonomyService, TaxonomyService>();
         services.AddScoped<IArticleService, ArticleService>();
+        services.AddScoped<IArticleZipExportService, ArticleZipExportService>();
         services.AddScoped<IStudentService, StudentService>();
         services.AddScoped<IUserService, UserService>();
         services.AddScoped<IAuthService, AuthService>();
@@ -371,6 +373,24 @@ public static class ServiceCollectionExtensions
         services.AddSingleton<IRealtimePresenceCache, MemoryCachePresenceService>();
         services.AddSingleton<IClassroomPresenceTracker, ClassroomPresenceTracker>();
         services.AddHostedService<ClassroomHeartbeatMonitorService>();
+
+        return services;
+    }
+
+    /// <summary>
+    /// Đăng ký hàng đợi Channel&lt;T&gt;, IMemoryCache Task Store, trình trích xuất YouTube Transcript
+    /// và dịch vụ nền YouTubeIngestionWorker (Phase 17B - UC-WEB-13).
+    /// </summary>
+    public static IServiceCollection AddIngestionServices(this IServiceCollection services)
+    {
+        services.AddMemoryCache();
+        services.AddSingleton<IYouTubeIngestionQueue, InMemoryYouTubeIngestionQueue>();
+        services.AddSingleton<IIngestionTaskStore, MemoryCacheIngestionTaskStore>();
+        services.AddHttpClient<IYouTubeTranscriptProvider, HttpYouTubeTranscriptProvider>(client =>
+        {
+            client.Timeout = TimeSpan.FromSeconds(15);
+        });
+        services.AddHostedService<YouTubeIngestionWorker>();
 
         return services;
     }

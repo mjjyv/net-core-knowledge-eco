@@ -40,3 +40,17 @@ uploads/
 # Documentation & Reference Docs (do not push to git)
 reference-docs/
 docs/
+
+# Node.js / pnpm / Next.js / Frontend Monorepo
+node_modules/
+.pnpm-store/
+.next/
+out/
+dist/
+.turbo/
+coverage/
+*.tsbuildinfo
+.env*.local
+next-env.d.ts
+playwright-report/
+test-results/
