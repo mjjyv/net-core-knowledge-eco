@@ -14,6 +14,26 @@ public class UserRepository : GenericRepository<User>, IUserRepository
     {
     }
 
+    public async Task<(IReadOnlyList<User> Items, int TotalCount)> GetPagedAsync(
+        int pageNumber, int pageSize, CancellationToken cancellationToken = default)
+    {
+        var query = _dbSet.AsNoTracking();
+        var totalCount = await query.CountAsync(cancellationToken);
+        var offset = (long)(pageNumber - 1) * pageSize;
+        if (offset >= totalCount)
+        {
+            return (Array.Empty<User>(), totalCount);
+        }
+
+        var items = await query.OrderByDescending(u => u.CreatedAt)
+            .ThenBy(u => u.Id)
+            .Skip((int)offset)
+            .Take(pageSize)
+            .ToListAsync(cancellationToken);
+
+        return (items, totalCount);
+    }
+
     public async Task<User?> GetByUsernameAsync(string username, CancellationToken cancellationToken = default)
     {
         var clean = username.Trim().ToLowerInvariant();

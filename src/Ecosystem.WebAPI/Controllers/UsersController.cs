@@ -60,15 +60,29 @@ public class UsersController : ControllerBase
     }
 
     /// <summary>
-    /// Lấy danh sách toàn bộ người dùng đã đăng ký trong hệ sinh thái.
+    /// Lấy danh sách người dùng. Truyền page hoặc pageSize để nhận kết quả phân trang.
     /// </summary>
     /// <returns>Danh sách thông tin tóm lược của người dùng (UserResponseDto).</returns>
     /// <response code="200">Lấy danh sách người dùng thành công.</response>
     [HttpGet]
     [Authorize(Roles = AuthConstants.Roles.Host)]
     [ProducesResponseType(typeof(ApiResponse<IEnumerable<UserResponseDto>>), StatusCodes.Status200OK)]
-    public async Task<ActionResult<ApiResponse<IEnumerable<UserResponseDto>>>> GetAll()
+    public async Task<ActionResult<ApiResponse<IEnumerable<UserResponseDto>>>> GetAll(
+        [FromQuery] int? page = null,
+        [FromQuery] int? pageSize = null,
+        CancellationToken cancellationToken = default)
     {
+        if (page.HasValue || pageSize.HasValue)
+        {
+            var pagination = new PaginationParams
+            {
+                PageNumber = page ?? 1,
+                PageSize = pageSize ?? PaginationParams.DefaultPageSize
+            };
+            var result = await _userService.GetPagedUsersAsync(pagination, cancellationToken);
+            return Ok(ApiResponse<PagedResult<UserListItemDto>>.Ok(result, "Lấy danh sách người dùng thành công."));
+        }
+
         var users = await _userService.GetAllUsersAsync();
         return Ok(ApiResponse<IEnumerable<UserResponseDto>>.Ok(users, "Lấy danh sách người dùng thành công."));
     }

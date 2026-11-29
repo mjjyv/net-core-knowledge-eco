@@ -1,4 +1,5 @@
 using Ecosystem.Application.Common;
+using Ecosystem.Application.Interfaces;
 using Ecosystem.Domain.Common;
 using Ecosystem.Infrastructure.Data;
 using Ecosystem.Infrastructure.Data.Seed;
@@ -9,15 +10,30 @@ using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Options;
 
 const string seedPaginationFlag = "--seed-pagination-articles";
+const string seedUsersFlag = "--seed-pagination-users";
 var seedPaginationArticles = args.Contains(seedPaginationFlag, StringComparer.Ordinal);
-var builder = WebApplication.CreateBuilder(args.Where(arg => arg != seedPaginationFlag).ToArray());
+var seedPaginationUsers = args.Contains(seedUsersFlag, StringComparer.Ordinal);
+if (seedPaginationArticles && seedPaginationUsers)
+{
+    throw new ArgumentException("Chỉ chạy một lệnh seed mỗi lần.");
+}
 
-if (seedPaginationArticles)
+var builder = WebApplication.CreateBuilder(args.Where(arg => arg != seedPaginationFlag && arg != seedUsersFlag).ToArray());
+
+if (seedPaginationArticles || seedPaginationUsers)
 {
     builder.Services.AddInfrastructureServices(builder.Configuration);
     await using var seedApp = builder.Build();
     await using var scope = seedApp.Services.CreateAsyncScope();
-    await ArticlePaginationDemoSeeder.SeedAsync(scope.ServiceProvider.GetRequiredService<ApplicationDbContext>());
+    var db = scope.ServiceProvider.GetRequiredService<ApplicationDbContext>();
+    if (seedPaginationUsers)
+    {
+        await UserPaginationDemoSeeder.SeedAsync(db, scope.ServiceProvider.GetRequiredService<IPasswordHasher>());
+    }
+    else
+    {
+        await ArticlePaginationDemoSeeder.SeedAsync(db);
+    }
     return;
 }
 

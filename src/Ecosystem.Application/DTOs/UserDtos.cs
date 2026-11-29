@@ -3,6 +3,10 @@ using Ecosystem.Domain.Enums;
 
 namespace Ecosystem.Application.DTOs;
 
+/// <summary>Thông tin cần thiết cho danh sách quản lý người dùng.</summary>
+public sealed record UserListItemDto(
+    Guid Id, string FullName, string Email, string Username, string Role, bool IsActive, DateTime CreatedAt);
+
 /// <summary>
 /// DTO tiếp nhận dữ liệu đăng ký người dùng mới (Bài tập 1 &amp; 3 - Buổi 4).
 /// </summary>

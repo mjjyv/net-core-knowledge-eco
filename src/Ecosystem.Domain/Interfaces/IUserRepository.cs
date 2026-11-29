@@ -7,6 +7,9 @@ namespace Ecosystem.Domain.Interfaces;
 /// </summary>
 public interface IUserRepository : IRepository<User>
 {
+    Task<(IReadOnlyList<User> Items, int TotalCount)> GetPagedAsync(
+        int pageNumber, int pageSize, CancellationToken cancellationToken = default);
+
     Task<User?> GetByUsernameAsync(string username, CancellationToken cancellationToken = default);
     Task<User?> GetByEmailAsync(string email, CancellationToken cancellationToken = default);
     Task<User?> GetByUsernameOrEmailAsync(string usernameOrEmail, CancellationToken cancellationToken = default);

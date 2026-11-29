@@ -1,4 +1,5 @@
 using AutoMapper;
+using Ecosystem.Application.Common;
 using Ecosystem.Application.DTOs;
 using Ecosystem.Application.Interfaces;
 using Ecosystem.Domain.Entities;
@@ -72,6 +73,17 @@ public class UserService : IUserService
     {
         var users = await _unitOfWork.Users.GetAllAsync();
         return _mapper.Map<IEnumerable<UserResponseDto>>(users);
+    }
+
+    public async Task<PagedResult<UserListItemDto>> GetPagedUsersAsync(
+        PaginationParams pagination, CancellationToken cancellationToken = default)
+    {
+        var (items, totalCount) = await _unitOfWork.Users.GetPagedAsync(
+            pagination.PageNumber, pagination.PageSize, cancellationToken);
+        var users = items.Select(u => new UserListItemDto(
+            u.Id, u.FullName, u.Email, u.Username, u.Role.ToString(), u.IsActive, u.CreatedAt)).ToArray();
+
+        return new PagedResult<UserListItemDto>(users, totalCount, pagination.PageNumber, pagination.PageSize);
     }
 
     public async Task<UserResponseDto?> GetUserByIdAsync(Guid id)
