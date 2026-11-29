@@ -76,10 +76,10 @@ public class UserService : IUserService
     }
 
     public async Task<PagedResult<UserListItemDto>> GetPagedUsersAsync(
-        PaginationParams pagination, CancellationToken cancellationToken = default)
+        PaginationParams pagination, UserListFilter filter, CancellationToken cancellationToken = default)
     {
         var (items, totalCount) = await _unitOfWork.Users.GetPagedAsync(
-            pagination.PageNumber, pagination.PageSize, cancellationToken);
+            pagination.PageNumber, pagination.PageSize, filter, cancellationToken);
         var users = items.Select(u => new UserListItemDto(
             u.Id, u.FullName, u.Email, u.Username, u.Role.ToString(), u.IsActive, u.CreatedAt)).ToArray();
 

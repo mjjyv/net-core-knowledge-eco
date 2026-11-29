@@ -1,5 +1,6 @@
 using Ecosystem.Application.Common;
 using Ecosystem.Application.DTOs;
+using Ecosystem.Domain.Interfaces;
 
 namespace Ecosystem.Application.Interfaces;
 
@@ -19,7 +20,7 @@ public interface IUserService
     Task<IEnumerable<UserResponseDto>> GetAllUsersAsync();
 
     Task<PagedResult<UserListItemDto>> GetPagedUsersAsync(
-        PaginationParams pagination, CancellationToken cancellationToken = default);
+        PaginationParams pagination, UserListFilter filter, CancellationToken cancellationToken = default);
 
     /// <summary>
     /// Lấy thông tin người dùng theo Id.

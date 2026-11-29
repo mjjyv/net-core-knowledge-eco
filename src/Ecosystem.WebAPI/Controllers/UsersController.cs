@@ -2,6 +2,8 @@ using Ecosystem.Application.Common;
 using Ecosystem.Application.DTOs;
 using Ecosystem.Application.Interfaces;
 using Ecosystem.Domain.Common;
+using Ecosystem.Domain.Enums;
+using Ecosystem.Domain.Interfaces;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
 
@@ -60,7 +62,7 @@ public class UsersController : ControllerBase
     }
 
     /// <summary>
-    /// Lấy danh sách người dùng. Truyền page hoặc pageSize để nhận kết quả phân trang.
+    /// Lấy danh sách người dùng. Truyền phân trang hoặc bộ lọc để nhận kết quả phân trang.
     /// </summary>
     /// <returns>Danh sách thông tin tóm lược của người dùng (UserResponseDto).</returns>
     /// <response code="200">Lấy danh sách người dùng thành công.</response>
@@ -70,16 +72,45 @@ public class UsersController : ControllerBase
     public async Task<ActionResult<ApiResponse<IEnumerable<UserResponseDto>>>> GetAll(
         [FromQuery] int? page = null,
         [FromQuery] int? pageSize = null,
+        [FromQuery] string? search = null,
+        [FromQuery] UserRole? role = null,
+        [FromQuery] string? status = null,
+        [FromQuery] DateOnly? createdFrom = null,
+        [FromQuery] DateOnly? createdTo = null,
         CancellationToken cancellationToken = default)
     {
-        if (page.HasValue || pageSize.HasValue)
+        var statusValue = status?.Trim().ToLowerInvariant();
+        if (statusValue is not (null or "" or "active" or "inactive"))
+        {
+            ModelState.AddModelError(nameof(status), "Status phải là Active hoặc Inactive.");
+        }
+
+        if (createdFrom > createdTo)
+        {
+            ModelState.AddModelError(nameof(createdTo), "CreatedTo không được trước CreatedFrom.");
+        }
+
+        if (!ModelState.IsValid)
+        {
+            return ValidationProblem(ModelState);
+        }
+
+        if (page.HasValue || pageSize.HasValue || search != null || role.HasValue
+            || status != null || createdFrom.HasValue || createdTo.HasValue
+            || HttpContext?.Request.Query.ContainsKey(nameof(search)) == true)
         {
             var pagination = new PaginationParams
             {
                 PageNumber = page ?? 1,
                 PageSize = pageSize ?? PaginationParams.DefaultPageSize
             };
-            var result = await _userService.GetPagedUsersAsync(pagination, cancellationToken);
+            var filter = new UserListFilter(
+                search,
+                role,
+                statusValue switch { "active" => true, "inactive" => false, _ => null },
+                createdFrom?.ToDateTime(TimeOnly.MinValue, DateTimeKind.Utc),
+                createdTo?.ToDateTime(TimeOnly.MaxValue, DateTimeKind.Utc));
+            var result = await _userService.GetPagedUsersAsync(pagination, filter, cancellationToken);
             return Ok(ApiResponse<PagedResult<UserListItemDto>>.Ok(result, "Lấy danh sách người dùng thành công."));
         }
 

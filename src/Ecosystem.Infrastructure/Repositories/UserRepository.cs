@@ -15,9 +15,37 @@ public class UserRepository : GenericRepository<User>, IUserRepository
     }
 
     public async Task<(IReadOnlyList<User> Items, int TotalCount)> GetPagedAsync(
-        int pageNumber, int pageSize, CancellationToken cancellationToken = default)
+        int pageNumber, int pageSize, UserListFilter filter, CancellationToken cancellationToken = default)
     {
         var query = _dbSet.AsNoTracking();
+        if (!string.IsNullOrWhiteSpace(filter.Search))
+        {
+            var term = filter.Search.Trim().ToLowerInvariant();
+            query = query.Where(u => u.FullName.ToLower().Contains(term)
+                || u.Username.ToLower().Contains(term)
+                || u.Email.ToLower().Contains(term));
+        }
+
+        if (filter.Role is { } role)
+        {
+            query = query.Where(u => u.Role == role);
+        }
+
+        if (filter.IsActive is { } isActive)
+        {
+            query = query.Where(u => u.IsActive == isActive);
+        }
+
+        if (filter.CreatedFrom is { } createdFrom)
+        {
+            query = query.Where(u => u.CreatedAt >= createdFrom);
+        }
+
+        if (filter.CreatedThrough is { } createdThrough)
+        {
+            query = query.Where(u => u.CreatedAt <= createdThrough);
+        }
+
         var totalCount = await query.CountAsync(cancellationToken);
         var offset = (long)(pageNumber - 1) * pageSize;
         if (offset >= totalCount)
