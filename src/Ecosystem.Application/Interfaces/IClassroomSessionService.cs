@@ -16,6 +16,12 @@ public interface IClassroomSessionService
         string roomCode,
         CancellationToken cancellationToken = default);
 
+    Task<ClassroomSessionDetailResponseDto?> GetByRoomCodeAsync(
+        string roomCode,
+        Guid? requesterUserId,
+        bool isAdmin,
+        CancellationToken cancellationToken = default);
+
     Task<ClassroomSessionDetailResponseDto> CreateAsync(
         Guid hostUserId,
         ClassroomSessionCreateDto dto,
@@ -40,10 +46,22 @@ public interface IClassroomSessionService
         UserRole role,
         CancellationToken cancellationToken = default);
 
+    Task<SessionParticipantResponseDto?> JoinSessionAsync(
+        string roomCode,
+        Guid userId,
+        UserRole role,
+        string? passcode,
+        CancellationToken cancellationToken = default);
+
     Task<SessionParticipantResponseDto?> SetParticipantInteractionAsync(
         string roomCode,
         Guid actorUserId,
         bool isHostRole,
         GrantInteractionDto dto,
         CancellationToken cancellationToken = default);
+
+    /// <summary>
+    /// Tự động đóng các phòng học đã hết thời hạn (ExpiresAtUtc) hoặc không còn người học trong thời gian quy định.
+    /// </summary>
+    Task<int> CloseExpiredOrIdleSessionsAsync(CancellationToken cancellationToken = default);
 }

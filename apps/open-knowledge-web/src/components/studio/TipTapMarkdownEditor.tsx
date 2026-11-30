@@ -103,11 +103,9 @@ const ActiveMarkdownDecoration = Extension.create({
               }
 
               if (name === "listItem") {
-                const parentName = depth > 1 ? $from.node(depth - 1).type.name : "";
                 return DecorationSet.create(state.doc, [
                   Decoration.node(pos, pos + node.nodeSize, {
-                    class: "is-active-md-node",
-                    "data-md-prefix": parentName === "orderedList" ? "1. " : "- "
+                    class: "is-active-md-node"
                   })
                 ]);
               }
@@ -129,6 +127,41 @@ const ActiveMarkdownDecoration = Extension.create({
     ];
   }
 });
+
+interface InlineProseNode {
+  isText?: boolean;
+  text?: string | null;
+  marks?: readonly { type: { name: string } }[];
+  forEach?: (cb: (child: InlineProseNode) => void) => void;
+  type?: { name: string };
+}
+
+function serializeInlineNodeToMarkdown(node: InlineProseNode): string {
+  if (node.isText) {
+    let out = node.text ?? "";
+    const marks = node.marks ?? [];
+    if (marks.some((m) => m.type.name === "code")) {
+      out = `\`${out}\``;
+    }
+    if (marks.some((m) => m.type.name === "bold")) {
+      out = `**${out}**`;
+    }
+    if (marks.some((m) => m.type.name === "italic")) {
+      out = `*${out}*`;
+    }
+    return out;
+  }
+
+  let acc = "";
+  node.forEach?.((child) => {
+    if (child.type?.name === "hardBreak") {
+      acc += "\n";
+    } else {
+      acc += serializeInlineNodeToMarkdown(child);
+    }
+  });
+  return acc;
+}
 
 function extractActiveBlockSnapshot(activeEditor: Editor): ActiveBlockSnapshot | null {
   const { selection } = activeEditor.state;
@@ -152,7 +185,7 @@ function extractActiveBlockSnapshot(activeEditor: Editor): ActiveBlockSnapshot |
     const node = $from.node(depth);
     const pos = $from.before(depth);
     const name = node.type.name;
-    const text = node.textContent;
+    const text = serializeInlineNodeToMarkdown(node as never);
 
     if (name === "heading") {
       const level = Number(node.attrs.level ?? 1);
@@ -254,6 +287,9 @@ export function TipTapMarkdownEditor({
       }
     },
     onSelectionUpdate: ({ editor: activeEditor }) => {
+      if (suppressUpdateRef.current) {
+        return;
+      }
       const snap = extractActiveBlockSnapshot(activeEditor);
       setActiveBlock(snap);
       if (snap) {
@@ -280,6 +316,11 @@ export function TipTapMarkdownEditor({
       setMode("markdown");
     }
   }, [hidePreviewTab, mode]);
+
+  useEffect(() => {
+    setActiveBlock(null);
+    setActiveBlockDraft("");
+  }, [documentKey]);
 
   useEffect(() => {
     if (!editor) {
@@ -363,7 +404,7 @@ export function TipTapMarkdownEditor({
   return (
     <div className="rounded-xl border border-[var(--border-hairline)] bg-[var(--bg-surface)]">
       {/* Mode & Toolbar Header */}
-      <div className="flex flex-wrap items-center justify-between gap-2 rounded-t-xl border-b border-[var(--border-hairline)] bg-[var(--bg-subtle)] px-3 py-2">
+      <div className="sticky top-16 z-20 flex flex-wrap items-center justify-between gap-2 rounded-t-xl border-b border-[var(--border-hairline)] bg-[var(--bg-subtle)]/95 px-3 py-2 backdrop-blur-xs">
         <div className="flex items-center gap-1 rounded-lg border border-[var(--border-hairline)] bg-[var(--bg-canvas)] p-0.5 text-xs">
           <button
             type="button"
@@ -583,9 +624,9 @@ export function TipTapMarkdownEditor({
             lastEmittedRef.current = e.target.value;
             onChange(e.target.value);
           }}
-          rows={18}
+          rows={22}
           placeholder="# Tiêu đề bài viết&#10;&#10;Nội dung Markdown..."
-          className="min-h-[380px] w-full resize-y rounded-b-xl border-0 bg-[var(--bg-code)] p-4 font-mono text-[13px] leading-relaxed text-[var(--text-primary)] outline-none"
+          className="min-h-[520px] w-full resize-y rounded-b-xl border-0 bg-[var(--bg-code)] p-4 font-mono text-[13px] leading-relaxed text-[var(--text-primary)] outline-none"
         />
       ) : (
         <div className="min-h-[380px] p-6">

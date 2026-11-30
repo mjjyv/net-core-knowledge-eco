@@ -22,6 +22,7 @@ import {
 import type { Metadata } from "next";
 import Link from "next/link";
 import { notFound } from "next/navigation";
+import { ArticleCopyMarkdownButton } from "@/components/articles/ArticleCopyMarkdownButton";
 import { ArticleLikeButton } from "@/components/articles/ArticleLikeButton";
 import { ArticleShareButton } from "@/components/articles/ArticleShareButton";
 import { ArticleWorkspaceActions } from "@/components/articles/ArticleWorkspaceActions";
@@ -40,10 +41,13 @@ interface ArticleDetailPageProps {
   params: Promise<{ slug: string }>;
 }
 
-async function loadArticleBySlug(slug: string): Promise<ArticleDetailResponseDto | null> {
+async function loadArticleBySlug(
+  slug: string,
+  trackView = true
+): Promise<ArticleDetailResponseDto | null> {
   const api = createServerApiClient();
   try {
-    return await api.articles.getBySlug(slug, { cache: "no-store" });
+    return await api.articles.getBySlug(slug, { cache: "no-store" }, trackView);
   } catch (err) {
     if (err instanceof EcosystemApiError && err.statusCode === 404) {
       return null;
@@ -55,7 +59,7 @@ async function loadArticleBySlug(slug: string): Promise<ArticleDetailResponseDto
 export async function generateMetadata({ params }: ArticleDetailPageProps): Promise<Metadata> {
   const { slug } = await params;
   try {
-    const article = await loadArticleBySlug(slug);
+    const article = await loadArticleBySlug(slug, false);
     if (!article) {
       return { title: "Không tìm thấy bài viết" };
     }
@@ -244,6 +248,7 @@ export default async function ArticleDetailPage({ params }: ArticleDetailPagePro
                     articleId={article.id}
                     initialLikeCount={article.likeCount ?? 0}
                   />
+                  <ArticleCopyMarkdownButton markdown={article.markdownContent} />
                   <ArticleShareButton title={article.title} slug={article.slug} />
                   <ArticleWorkspaceActions
                     articleId={article.id}

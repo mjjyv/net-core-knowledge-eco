@@ -51,7 +51,13 @@ public class SessionsController : ControllerBase
         [FromRoute] string roomCode,
         CancellationToken cancellationToken = default)
     {
-        var session = await _sessionService.GetByRoomCodeAsync(roomCode, cancellationToken);
+        var requesterId = GetCurrentUserId();
+        var isAdmin = User?.IsInRole(AuthConstants.Roles.Host) == true;
+        var session = await _sessionService.GetByRoomCodeAsync(
+            roomCode,
+            requesterId == Guid.Empty ? null : requesterId,
+            isAdmin,
+            cancellationToken);
         if (session == null)
         {
             return NotFound(CreateProblemDetails(
@@ -64,10 +70,10 @@ public class SessionsController : ControllerBase
     }
 
     /// <summary>
-    /// Tạo mới một phiên lớp học trực tuyến (chỉ dành cho Host hoặc Presenter).
+    /// Tạo mới một phiên lớp học trực tuyến (mọi người dùng đã đăng nhập đều có thể mở phòng học).
     /// </summary>
     [HttpPost]
-    [Authorize(Policy = AuthConstants.Policies.RequireContentCreator)]
+    [Authorize]
     [ProducesResponseType(typeof(ApiResponse<ClassroomSessionDetailResponseDto>), StatusCodes.Status201Created)]
     [ProducesResponseType(typeof(ProblemDetails), StatusCodes.Status400BadRequest)]
     [ProducesResponseType(typeof(ProblemDetails), StatusCodes.Status409Conflict)]
@@ -95,35 +101,49 @@ public class SessionsController : ControllerBase
     }
 
     /// <summary>
-    /// Tham gia phiên lớp học và ghi nhận bản ghi SessionParticipant trong CSDL.
+    /// Tham gia phiên lớp học (xác thực mật khẩu nếu có và ghi nhận SessionParticipant trong CSDL).
     /// </summary>
     [HttpPost("{roomCode}/join")]
     [Authorize]
     [ProducesResponseType(typeof(ApiResponse<SessionParticipantResponseDto>), StatusCodes.Status200OK)]
+    [ProducesResponseType(typeof(ProblemDetails), StatusCodes.Status403Forbidden)]
     [ProducesResponseType(typeof(ProblemDetails), StatusCodes.Status404NotFound)]
+    [ProducesResponseType(typeof(ProblemDetails), StatusCodes.Status409Conflict)]
     public async Task<ActionResult<ApiResponse<SessionParticipantResponseDto>>> Join(
         [FromRoute] string roomCode,
+        [FromBody] JoinClassroomRequestDto? dto = null,
         CancellationToken cancellationToken = default)
     {
         var userId = GetCurrentUserId();
         var role = GetCurrentUserRole();
-        var participant = await _sessionService.JoinSessionAsync(roomCode, userId, role, cancellationToken);
-        if (participant == null)
+        try
         {
-            return NotFound(CreateProblemDetails(
-                StatusCodes.Status404NotFound,
-                "Không tìm thấy phiên lớp học",
-                $"Không tìm thấy phòng học '{roomCode}' để tham gia."));
-        }
+            var participant = await _sessionService.JoinSessionAsync(roomCode, userId, role, dto?.Passcode, cancellationToken);
+            if (participant == null)
+            {
+                return NotFound(CreateProblemDetails(
+                    StatusCodes.Status404NotFound,
+                    "Không tìm thấy phiên lớp học",
+                    $"Không tìm thấy phòng học '{roomCode}' để tham gia."));
+            }
 
-        return Ok(ApiResponse<SessionParticipantResponseDto>.Ok(participant, "Tham gia phiên lớp học thành công."));
+            return Ok(ApiResponse<SessionParticipantResponseDto>.Ok(participant, "Tham gia phiên lớp học thành công."));
+        }
+        catch (UnauthorizedAccessException ex)
+        {
+            return StatusCode(StatusCodes.Status403Forbidden, CreateProblemDetails(StatusCodes.Status403Forbidden, "Yêu cầu mật khẩu phòng học", ex.Message));
+        }
+        catch (InvalidOperationException ex)
+        {
+            return Conflict(CreateProblemDetails(StatusCodes.Status409Conflict, "Phòng học đã đóng", ex.Message));
+        }
     }
 
     /// <summary>
-    /// Bật/tắt chế độ Spotlight Mode và cập nhật khối bài giảng đang trình chiếu (chỉ Host/Presenter chủ trì).
+    /// Bật/tắt chế độ Spotlight Mode và cập nhật khối bài giảng đang trình chiếu (chỉ chủ phòng hoặc Admin).
     /// </summary>
     [HttpPut("{roomCode}/spotlight")]
-    [Authorize(Policy = AuthConstants.Policies.RequireContentCreator)]
+    [Authorize]
     [ProducesResponseType(typeof(ApiResponse<ClassroomSessionDetailResponseDto>), StatusCodes.Status200OK)]
     [ProducesResponseType(typeof(ProblemDetails), StatusCodes.Status403Forbidden)]
     [ProducesResponseType(typeof(ProblemDetails), StatusCodes.Status404NotFound)]
@@ -158,7 +178,7 @@ public class SessionsController : ControllerBase
     /// Cấp hoặc thu hồi quyền tương tác tạm thời (mặc định 60s) cho một học viên trong phòng học.
     /// </summary>
     [HttpPost("{roomCode}/participants/interaction")]
-    [Authorize(Policy = AuthConstants.Policies.RequireContentCreator)]
+    [Authorize]
     [ProducesResponseType(typeof(ApiResponse<SessionParticipantResponseDto>), StatusCodes.Status200OK)]
     [ProducesResponseType(typeof(ProblemDetails), StatusCodes.Status403Forbidden)]
     [ProducesResponseType(typeof(ProblemDetails), StatusCodes.Status404NotFound)]
@@ -194,10 +214,10 @@ public class SessionsController : ControllerBase
     }
 
     /// <summary>
-    /// Kết thúc phiên lớp học trực tuyến.
+    /// Kết thúc phiên lớp học trực tuyến (chủ phòng hoặc Admin).
     /// </summary>
     [HttpPost("{roomCode}/end")]
-    [Authorize(Policy = AuthConstants.Policies.RequireContentCreator)]
+    [Authorize]
     [ProducesResponseType(typeof(ApiResponse<ClassroomSessionDetailResponseDto>), StatusCodes.Status200OK)]
     [ProducesResponseType(typeof(ProblemDetails), StatusCodes.Status403Forbidden)]
     [ProducesResponseType(typeof(ProblemDetails), StatusCodes.Status404NotFound)]

@@ -6,6 +6,7 @@ using Ecosystem.Application.Interfaces;
 using Ecosystem.Domain.Common;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
+using Microsoft.Extensions.Caching.Memory;
 
 namespace Ecosystem.WebAPI.Controllers;
 
@@ -18,15 +19,20 @@ namespace Ecosystem.WebAPI.Controllers;
 [Produces("application/json")]
 public class ArticlesController : ControllerBase
 {
+    private static readonly TimeSpan ViewDedupeWindow = TimeSpan.FromMinutes(15);
+
     private readonly IArticleService _articleService;
     private readonly IAuthorizationService? _authorizationService;
+    private readonly IMemoryCache? _memoryCache;
 
     public ArticlesController(
         IArticleService articleService,
-        IAuthorizationService? authorizationService = null)
+        IAuthorizationService? authorizationService = null,
+        IMemoryCache? memoryCache = null)
     {
         _articleService = articleService;
         _authorizationService = authorizationService;
+        _memoryCache = memoryCache;
     }
 
     /// <summary>
@@ -67,6 +73,7 @@ public class ArticlesController : ControllerBase
     /// Lấy thông tin chi tiết một bài viết theo định danh GUID (kèm chuỗi phân cấp Topic -> Aspect -> Category và tăng lượt xem).
     /// </summary>
     /// <param name="id">Mã định danh GUID của bài viết.</param>
+    /// <param name="trackView">Có tính lượt xem hay không (mặc định true, chống đếm trùng 15 phút).</param>
     /// <param name="cancellationToken">Token hủy bất đồng bộ.</param>
     /// <returns>Chi tiết bài viết dạng ArticleDetailResponseDto.</returns>
     /// <response code="200">Tìm thấy chi tiết bài viết.</response>
@@ -77,9 +84,11 @@ public class ArticlesController : ControllerBase
     [ProducesResponseType(typeof(ProblemDetails), StatusCodes.Status404NotFound)]
     public async Task<ActionResult<ApiResponse<ArticleDetailResponseDto>>> GetById(
         [FromRoute] Guid id,
+        [FromQuery] bool trackView = true,
         CancellationToken cancellationToken = default)
     {
-        var article = await _articleService.GetByIdAsync(id, incrementView: true, cancellationToken);
+        var shouldIncrement = trackView && ShouldIncrementView($"id:{id}");
+        var article = await _articleService.GetByIdAsync(id, incrementView: shouldIncrement, cancellationToken);
         if (article == null)
         {
             return NotFound(CreateProblemDetails(
@@ -95,6 +104,7 @@ public class ArticlesController : ControllerBase
     /// Tra cứu thông tin chi tiết bài viết theo đường dẫn chuẩn SEO (Slug).
     /// </summary>
     /// <param name="slug">Chuỗi slug kebab-case của bài viết.</param>
+    /// <param name="trackView">Có tính lượt xem hay không (mặc định true, tự chống đếm trùng 15 phút).</param>
     /// <param name="cancellationToken">Token hủy bất đồng bộ.</param>
     /// <returns>Chi tiết bài viết dạng ArticleDetailResponseDto.</returns>
     /// <response code="200">Tìm thấy chi tiết bài viết theo slug.</response>
@@ -105,9 +115,11 @@ public class ArticlesController : ControllerBase
     [ProducesResponseType(typeof(ProblemDetails), StatusCodes.Status404NotFound)]
     public async Task<ActionResult<ApiResponse<ArticleDetailResponseDto>>> GetBySlug(
         [FromRoute] string slug,
+        [FromQuery] bool trackView = true,
         CancellationToken cancellationToken = default)
     {
-        var article = await _articleService.GetBySlugAsync(slug, incrementView: true, cancellationToken);
+        var shouldIncrement = trackView && ShouldIncrementView($"slug:{slug.Trim().ToLowerInvariant()}");
+        var article = await _articleService.GetBySlugAsync(slug, incrementView: shouldIncrement, cancellationToken);
         if (article == null)
         {
             return NotFound(CreateProblemDetails(
@@ -119,10 +131,39 @@ public class ArticlesController : ControllerBase
         return Ok(ApiResponse<ArticleDetailResponseDto>.Ok(article, "Lấy chi tiết bài viết theo slug thành công."));
     }
 
+    private bool ShouldIncrementView(string articleKey)
+    {
+        if (_memoryCache == null)
+        {
+            return true;
+        }
+
+        var userId = User?.FindFirstValue(ClaimTypes.NameIdentifier) ?? User?.FindFirstValue("sub");
+        var forwardedIp = HttpContext?.Request?.Headers["X-Forwarded-For"].FirstOrDefault();
+        var remoteIp = HttpContext?.Connection?.RemoteIpAddress?.ToString();
+        var ua = HttpContext?.Request?.Headers["User-Agent"].FirstOrDefault();
+        var viewerFingerprint = !string.IsNullOrWhiteSpace(userId)
+            ? $"u:{userId}"
+            : $"ip:{(string.IsNullOrWhiteSpace(forwardedIp) ? remoteIp ?? "local" : forwardedIp)}|ua:{ua ?? "none"}";
+
+        var cacheKey = $"article-view:{articleKey}:{viewerFingerprint}";
+        if (_memoryCache.TryGetValue(cacheKey, out _))
+        {
+            return false;
+        }
+
+        _memoryCache.Set(cacheKey, true, new MemoryCacheEntryOptions
+        {
+            AbsoluteExpirationRelativeToNow = ViewDedupeWindow
+        });
+        return true;
+    }
+
     /// <summary>
     /// Xuất bản gói dữ liệu tự chứa ecosystem://bundle phục vụ đồng bộ Desktop PKM (Phase 14).
     /// </summary>
     /// <param name="id">Mã định danh GUID của bài viết.</param>
+    /// <param name="trackView">Có tính lượt xem hay không (mặc định true, chống đếm trùng 15 phút).</param>
     /// <param name="cancellationToken">Token hủy bất đồng bộ.</param>
     /// <returns>Gói dữ liệu ArticleBundleDto gồm Markdown, CategoryPath, Tags và Attachments.</returns>
     /// <response code="200">Xuất bản gói đồng bộ thành công.</response>

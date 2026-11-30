@@ -146,29 +146,32 @@ public class SessionsAndSchemaV2IntegrationTests : IClassFixture<SessionsAndSche
         Assert.True(net801.GetProperty("isSpotlightActive").GetBoolean());
         Assert.True(net801.GetProperty("participants").GetArrayLength() >= 2);
 
-        // 2. Audience cannot create a session -> 403 Forbidden
-        var uniqueRoom = $"RM{Guid.NewGuid().ToString("N")[..5].ToUpperInvariant()}";
+        // 2. Any authenticated user (Audience) can now open a classroom with auto-generated passcode -> 201 Created
+        var audRoom = $"AU{Guid.NewGuid().ToString("N")[..5].ToUpperInvariant()}";
         var audCreate = await SendJsonAsync(HttpMethod.Post, "/api/v1/sessions", audienceToken, new ClassroomSessionCreateDto
         {
-            RoomCode = uniqueRoom,
-            Title = "Unauthorized Room"
+            RoomCode = audRoom,
+            Title = "Audience Study Room"
         });
-        Assert.Equal(HttpStatusCode.Forbidden, audCreate.StatusCode);
+        Assert.Equal(HttpStatusCode.Created, audCreate.StatusCode);
 
-        // 3. Host creates session linked to seeded Article 1
+        // 3. Host creates session linked to seeded Article 1 with explicit passcode
+        var uniqueRoom = $"RM{Guid.NewGuid().ToString("N")[..5].ToUpperInvariant()}";
         var createResp = await SendJsonAsync(HttpMethod.Post, "/api/v1/sessions", hostToken, new ClassroomSessionCreateDto
         {
             ArticleId = Guid.Parse("11111111-aaaa-c111-a001-111111111111"),
             RoomCode = uniqueRoom,
+            RoomPasscode = "TEST88",
             Title = "Phase 16 Spotlight Test Room",
             StartImmediately = true
         });
         Assert.Equal(HttpStatusCode.Created, createResp.StatusCode);
 
-        // 4. Audience joins session -> CanInteract = false
-        using var joinReq = new HttpRequestMessage(HttpMethod.Post, $"/api/v1/sessions/{uniqueRoom}/join");
-        joinReq.Headers.Authorization = new AuthenticationHeaderValue("Bearer", audienceToken);
-        var joinResp = await _client.SendAsync(joinReq);
+        // 4. Audience joins session with valid passcode -> CanInteract = false
+        var joinResp = await SendJsonAsync(HttpMethod.Post, $"/api/v1/sessions/{uniqueRoom}/join", audienceToken, new JoinClassroomRequestDto
+        {
+            Passcode = "TEST88"
+        });
         Assert.Equal(HttpStatusCode.OK, joinResp.StatusCode);
         using var joinDoc = JsonDocument.Parse(await joinResp.Content.ReadAsStringAsync());
         Assert.False(joinDoc.RootElement.GetProperty("data").GetProperty("canInteract").GetBoolean());

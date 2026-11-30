@@ -3,6 +3,7 @@ using Ecosystem.Domain.Common;
 using Ecosystem.Infrastructure.Data;
 using Ecosystem.Infrastructure.Data.Seed;
 using Ecosystem.Infrastructure.Extensions;
+using Ecosystem.WebAPI.BackgroundServices;
 using Ecosystem.WebAPI.Extensions;
 using Ecosystem.WebAPI.Hubs;
 using Microsoft.EntityFrameworkCore;
@@ -22,6 +23,8 @@ builder.Services.AddInfrastructureServices(builder.Configuration);
 builder.Services.AddJwtAuthentication(builder.Configuration);
 builder.Services.AddRealtimeServices();
 builder.Services.AddIngestionServices();
+builder.Services.AddMemoryCache();
+builder.Services.AddHostedService<ClassroomSessionSweeperService>();
 
 var app = builder.Build();
 

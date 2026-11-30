@@ -2,8 +2,11 @@ import type { SessionStatus, UserRole } from "./enums";
 
 export interface ClassroomSessionCreateDto {
   articleId?: string | null;
+  articleUrl?: string | null;
   roomCode?: string | null;
+  roomPasscode?: string | null;
   title: string;
+  durationMinutes?: number;
   startImmediately?: boolean;
 }
 
@@ -35,14 +38,19 @@ export interface ClassroomSessionResponseDto {
   hostName: string;
   articleId?: string | null;
   roomCode: string;
+  hasPassword?: boolean;
+  roomPasscode?: string | null;
   title: string;
   status: SessionStatus;
   statusName: string;
   isSpotlightActive: boolean;
   activeBlockId?: string | null;
+  durationMinutes?: number;
   startedAt?: string | null;
+  expiresAtUtc?: string | null;
   endedAt?: string | null;
   participantCount: number;
+  activeParticipantCount?: number;
   createdAt: string;
 }
 

@@ -322,4 +322,53 @@ test.describe("The Ecosystem Web-Only MVP E2E & Security Suite (Phase 23)", () =
     await expect(page.getByRole("heading", { name: "Chẩn đoán Cơ sở dữ liệu" })).toBeVisible();
     await expect(page.getByText(/Migrations đã áp dụng/)).toBeVisible();
   });
+
+  test("11. Classroom open-for-all with passcode & article URL, Article Copy Markdown & View dedupe, Workspace polish", async ({
+    page
+  }) => {
+    // 1. Article Copy Markdown & reload does not increment viewCount
+    await page.goto("/articles/kien-truc-signalr-hub-cho-lop-hoc-tuong-tac");
+    await expect(page.getByTestId("copy-markdown-button")).toBeVisible();
+    const viewBadge1 = await page.getByText(/\d+\s+lượt xem/).first().innerText();
+    await page.reload();
+    const viewBadge2 = await page.getByText(/\d+\s+lượt xem/).first().innerText();
+    expect(viewBadge2).toBe(viewBadge1);
+
+    // 2. Workspace note switch clears stale Active Markdown bar & Split preview ul has markers
+    await page.goto("/workspace");
+    await page.getByRole("button", { name: "Trình soạn Studio" }).click();
+    await page.getByRole("button", { name: "Trực quan" }).click();
+    await page.locator(".tiptap-live-preview h1").first().click();
+    await expect(page.getByTestId("active-block-markdown-bar")).toBeVisible();
+    await page.getByText("Kiến trúc Local-First").first().click();
+    await expect(page.getByTestId("active-block-markdown-bar")).toHaveCount(0);
+
+    await page.getByText("Chào mừng tới Web PKM Workspace").first().click();
+    await page.getByRole("button", { name: "Chia đôi" }).click();
+    const previewUlStyle = await page.locator(".prose-ecosystem ul").first().evaluate((el) => {
+      return window.getComputedStyle(el).listStyleType;
+    });
+    expect(previewUlStyle).not.toBe("none");
+
+    // 3. Regular user (user_demo) can create a classroom with passcode & article URL
+    await page.goto("/login");
+    await page.fill("#username", "user_demo");
+    await page.fill("#password", "User@123456");
+    await page.getByRole("button", { name: "Đăng nhập" }).click();
+    await expect(page).toHaveURL(/\/account/);
+
+    await page.goto("/classroom");
+    const createForm = page.getByTestId("create-classroom-form");
+    await expect(createForm).toBeVisible();
+    const uniqueRoom = `USR${Date.now().toString().slice(-4)}`;
+    await createForm.locator("input").nth(0).fill("Lớp tự học của thành viên");
+    await createForm.locator("input").nth(1).fill(uniqueRoom);
+    await createForm.locator("input").nth(2).fill("SECRET26");
+    await createForm.locator("input").nth(3).fill("/articles/kien-truc-signalr-hub-cho-lop-hoc-tuong-tac");
+    await createForm.getByRole("button", { name: /Mở phòng/ }).click();
+
+    await expect(page).toHaveURL(new RegExp(`/classroom/${uniqueRoom}`));
+    await expect(page.getByTestId("room-passcode-badge")).toContainText("SECRET26");
+    await expect(page.getByTestId("active-learners-count")).toContainText("đang học");
+  });
 });

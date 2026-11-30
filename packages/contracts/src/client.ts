@@ -272,18 +272,18 @@ export class EcosystemApiClient {
       );
     },
 
-    getById: (id: string, options?: RequestOptions) =>
+    getById: (id: string, options?: RequestOptions, trackView = true) =>
       this.request<ArticleDetailResponseDto>(
         "GET",
-        `/api/v1/articles/${encodeURIComponent(id)}`,
+        `/api/v1/articles/${encodeURIComponent(id)}${trackView ? "" : "?trackView=false"}`,
         undefined,
         { ...options, skipAuth: true }
       ),
 
-    getBySlug: (slug: string, options?: RequestOptions) =>
+    getBySlug: (slug: string, options?: RequestOptions, trackView = true) =>
       this.request<ArticleDetailResponseDto>(
         "GET",
-        `/api/v1/articles/slug/${encodeURIComponent(slug)}`,
+        `/api/v1/articles/slug/${encodeURIComponent(slug)}${trackView ? "" : "?trackView=false"}`,
         undefined,
         { ...options, skipAuth: true }
       ),
@@ -352,13 +352,20 @@ export class EcosystemApiClient {
     create: (dto: ClassroomSessionCreateDto, options?: RequestOptions) =>
       this.request<ClassroomSessionDetailResponseDto>("POST", "/api/v1/sessions", dto, options),
 
-    join: (roomCode: string, options?: RequestOptions) =>
-      this.request<SessionParticipantResponseDto>(
+    join: (
+      roomCode: string,
+      passcodeOrOptions?: string | RequestOptions,
+      maybeOptions?: RequestOptions
+    ) => {
+      const passcode = typeof passcodeOrOptions === "string" ? passcodeOrOptions : undefined;
+      const options = typeof passcodeOrOptions === "string" ? maybeOptions : passcodeOrOptions;
+      return this.request<SessionParticipantResponseDto>(
         "POST",
         `/api/v1/sessions/${encodeURIComponent(roomCode)}/join`,
-        undefined,
+        passcode !== undefined ? { passcode } : {},
         options
-      ),
+      );
+    },
 
     updateSpotlight: (roomCode: string, dto: SpotlightUpdateDto, options?: RequestOptions) =>
       this.request<ClassroomSessionResponseDto>(

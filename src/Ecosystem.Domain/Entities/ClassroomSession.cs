@@ -15,11 +15,15 @@ public class ClassroomSession : BaseEntity, IAggregateRoot
     public Article? Article { get; set; }
 
     public string RoomCode { get; set; } = string.Empty;
+    public string? RoomPasscode { get; set; }
     public string Title { get; set; } = string.Empty;
     public SessionStatus Status { get; set; } = SessionStatus.Scheduled;
     public bool IsSpotlightActive { get; set; } = false;
     public string? ActiveBlockId { get; set; }
+    public int DurationMinutes { get; set; } = 60;
     public DateTime? StartedAt { get; set; }
+    public DateTime? ExpiresAtUtc { get; set; }
+    public DateTime LastActivityAtUtc { get; set; } = DateTime.UtcNow;
     public DateTime? EndedAt { get; set; }
 
     public ICollection<SessionParticipant> Participants { get; set; } = new List<SessionParticipant>();

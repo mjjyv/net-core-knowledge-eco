@@ -19,6 +19,9 @@ public class ClassroomSessionConfiguration : IEntityTypeConfiguration<ClassroomS
             .IsRequired()
             .HasMaxLength(50);
 
+        builder.Property(s => s.RoomPasscode)
+            .HasMaxLength(50);
+
         builder.HasIndex(s => s.RoomCode)
             .IsUnique()
             .HasDatabaseName("IX_ClassroomSessions_RoomCode");
@@ -35,6 +38,9 @@ public class ClassroomSessionConfiguration : IEntityTypeConfiguration<ClassroomS
 
         builder.Property(s => s.ActiveBlockId)
             .HasMaxLength(100);
+
+        builder.Property(s => s.DurationMinutes)
+            .HasDefaultValue(60);
 
         builder.HasIndex(s => s.HostId)
             .HasDatabaseName("IX_ClassroomSessions_HostId");

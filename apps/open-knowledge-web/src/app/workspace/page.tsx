@@ -451,6 +451,11 @@ export default function WebPkmWorkspacePage() {
                   <UserCheck className="h-3 w-3 text-[var(--accent-primary)]" />
                   {user ? `Kho riêng: ${user.username}` : "Kho khách (trình duyệt)"}
                 </span>
+                {statusMessage && !publishedSlug ? (
+                  <span className="inline-flex items-center rounded-full border border-emerald-300/60 bg-emerald-50 px-2.5 py-0.5 text-[11px] font-medium normal-case text-emerald-700 dark:border-emerald-800/70 dark:bg-emerald-950/60 dark:text-emerald-300">
+                    {statusMessage}
+                  </span>
+                ) : null}
               </div>
               <h1 className="mt-1 font-serif text-2xl font-bold tracking-tight text-[var(--text-primary)]">
                 Không Gian Ghi Chú &amp; Soạn Thảo
@@ -523,15 +528,13 @@ export default function WebPkmWorkspacePage() {
       </div>
 
       <div className={`${containerWidthCls} space-y-4 py-6`}>
-        {statusMessage ? (
+        {statusMessage && publishedSlug ? (
           <div className="flex flex-wrap items-center justify-between gap-2 rounded-lg border border-emerald-300/70 bg-emerald-50 px-4 py-2 text-xs font-medium text-emerald-800 dark:border-emerald-800 dark:bg-emerald-950/60 dark:text-emerald-300">
             <span>{statusMessage}</span>
-            {publishedSlug ? (
-              <Link href={`/articles/${publishedSlug}`} className="inline-flex items-center gap-1 font-bold underline">
-                <span>Mở bài viết vừa đăng</span>
-                <ExternalLink className="h-3.5 w-3.5" />
-              </Link>
-            ) : null}
+            <Link href={`/articles/${publishedSlug}`} className="inline-flex items-center gap-1 font-bold underline">
+              <span>Mở bài viết vừa đăng</span>
+              <ExternalLink className="h-3.5 w-3.5" />
+            </Link>
           </div>
         ) : null}
 
