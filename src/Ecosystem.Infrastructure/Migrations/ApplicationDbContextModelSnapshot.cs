@@ -46,6 +46,11 @@ namespace Ecosystem.Infrastructure.Migrations
                     b.Property<bool>("IsDeleted")
                         .HasColumnType("INTEGER");
 
+                    b.Property<int>("LikeCount")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("INTEGER")
+                        .HasDefaultValue(0);
+
                     b.Property<string>("MarkdownContent")
                         .IsRequired()
                         .HasColumnType("TEXT");

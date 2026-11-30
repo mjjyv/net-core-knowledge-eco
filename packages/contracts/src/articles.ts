@@ -58,6 +58,7 @@ export interface ArticleResponseDto {
   status: ArticleStatus;
   statusName: string;
   viewCount: number;
+  likeCount?: number;
   readingTimeMinutes: number;
   wordCount?: number;
   hasMath?: boolean;
@@ -92,6 +93,12 @@ export interface ArticleBundleDto {
   attachments: ArticleAttachmentLinkDto[];
   blocks: ArticleBlockDto[];
   exportedAt: string;
+}
+
+export interface ArticleLikeResponseDto {
+  articleId: string;
+  likeCount: number;
+  liked: boolean;
 }
 
 export interface ArticleFilterQuery extends PaginationParams {

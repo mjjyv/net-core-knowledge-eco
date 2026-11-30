@@ -370,6 +370,30 @@ public class ArticleService : IArticleService
         };
     }
 
+    /// <inheritdoc />
+    public async Task<ArticleLikeResponseDto?> ToggleLikeAsync(Guid id, bool liked, CancellationToken cancellationToken = default)
+    {
+        var article = await _unitOfWork.Articles.GetByIdAsync(id, cancellationToken);
+        if (article == null || article.IsDeleted)
+        {
+            return null;
+        }
+
+        article.LikeCount = liked
+            ? article.LikeCount + 1
+            : Math.Max(0, article.LikeCount - 1);
+
+        _unitOfWork.Articles.Update(article);
+        await _unitOfWork.SaveChangesAsync(cancellationToken);
+
+        return new ArticleLikeResponseDto
+        {
+            ArticleId = article.Id,
+            LikeCount = article.LikeCount,
+            Liked = liked
+        };
+    }
+
     private static int CalculateReadingTime(int? providedMinutes, string content)
     {
         var readingTime = providedMinutes.GetValueOrDefault();

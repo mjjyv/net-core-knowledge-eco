@@ -48,6 +48,9 @@ public class ArticleConfiguration : IEntityTypeConfiguration<Article>
         builder.Property(a => a.ViewCount)
             .HasDefaultValue(0);
 
+        builder.Property(a => a.LikeCount)
+            .HasDefaultValue(0);
+
         builder.Property(a => a.ReadingTimeMinutes)
             .HasDefaultValue(0);
 

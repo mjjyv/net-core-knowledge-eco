@@ -15,10 +15,21 @@ function formatInlineToHtml(text: string): string {
     .replace(/\*([^*\n]+)\*/g, "<em>$1</em>");
 }
 
+function resolveMediaSrc(src: string, apiBaseUrl?: string): string {
+  const trimmed = src.trim();
+  if (!trimmed) {
+    return "";
+  }
+  if (trimmed.startsWith("/api/") && apiBaseUrl) {
+    return `${apiBaseUrl.replace(/\/+$/, "")}${trimmed}`;
+  }
+  return trimmed;
+}
+
 /**
  * Chuyển đổi Markdown sang HTML tương thích TipTap khi mở chế độ soạn thảo WYSIWYG.
  */
-export function markdownToTipTapHtml(markdown: string): string {
+export function markdownToTipTapHtml(markdown: string, apiBaseUrl?: string): string {
   const blocks = parseMarkdownBlocks(markdown);
   if (blocks.length === 0) {
     return "<p></p>";
@@ -43,13 +54,16 @@ export function markdownToTipTapHtml(markdown: string): string {
           return `<blockquote><p>${formatInlineToHtml(block.raw)}</p></blockquote>`;
         case "list": {
           const tag = block.ordered ? "ol" : "ul";
-          const items = (block.items ?? []).map((item) => `<li>${formatInlineToHtml(item)}</li>`).join("");
+          const items = (block.items ?? []).map((item) => `<li><p>${formatInlineToHtml(item)}</p></li>`).join("");
           return `<${tag}>${items}</${tag}>`;
         }
         case "hr":
           return "<hr />";
-        case "image":
-          return `<p>${escapeHtml(`![${block.alt ?? ""}](${block.src ?? ""})`)}</p>`;
+        case "image": {
+          const rawSrc = block.src ?? "";
+          const resolvedSrc = resolveMediaSrc(rawSrc, apiBaseUrl);
+          return `<img src="${escapeHtml(resolvedSrc)}" alt="${escapeHtml(block.alt ?? "")}" data-raw-src="${escapeHtml(rawSrc)}" />`;
+        }
         default:
           return `<p>${formatInlineToHtml(block.raw)}</p>`;
       }
@@ -134,7 +148,14 @@ function htmlNodeToMarkdown(node: ChildNode): string {
       return `${items.join("\n")}\n\n`;
     }
     case "li":
-      return childrenText().trim();
+      return childrenText()
+        .replace(/\n{2,}/g, " ")
+        .trim();
+    case "img": {
+      const alt = el.getAttribute("alt") ?? "";
+      const src = el.getAttribute("data-raw-src") || el.getAttribute("src") || "";
+      return src ? `![${alt}](${src})\n\n` : "";
+    }
     case "hr":
       return "---\n\n";
     case "br":

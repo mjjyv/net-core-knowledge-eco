@@ -22,6 +22,7 @@ public class Article : BaseEntity, IAggregateRoot
     public Guid ConcurrencyToken { get; set; } = Guid.NewGuid();
     public ArticleStatus Status { get; set; } = ArticleStatus.Draft;
     public int ViewCount { get; set; } = 0;
+    public int LikeCount { get; set; } = 0;
     public int ReadingTimeMinutes { get; set; } = 0;
     public string TagsJson { get; set; } = "[]";
 

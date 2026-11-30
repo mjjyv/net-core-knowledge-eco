@@ -57,4 +57,9 @@ public interface IArticleService
     /// Xuất bản gói dữ liệu tự chứa ecosystem://bundle (Markdown, cây phân cấp, tags và tệp đính kèm).
     /// </summary>
     Task<ArticleBundleDto?> GetBundleByIdAsync(Guid id, string? baseUrl = null, CancellationToken cancellationToken = default);
+
+    /// <summary>
+    /// Tăng hoặc giảm lượt thích (Heart Like) cho một bài viết tri thức.
+    /// </summary>
+    Task<ArticleLikeResponseDto?> ToggleLikeAsync(Guid id, bool liked, CancellationToken cancellationToken = default);
 }

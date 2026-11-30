@@ -3,6 +3,7 @@ import type {
   ArticleCreateDto,
   ArticleDetailResponseDto,
   ArticleFilterQuery,
+  ArticleLikeResponseDto,
   ArticleResponseDto,
   ArticleUpdateDto
 } from "./articles";
@@ -320,6 +321,14 @@ export class EcosystemApiClient {
         `/api/v1/articles/${encodeURIComponent(id)}?isHardDelete=${isHardDelete}`,
         undefined,
         options
+      ),
+
+    toggleLike: (id: string, liked: boolean, options?: RequestOptions) =>
+      this.request<ArticleLikeResponseDto>(
+        "POST",
+        `/api/v1/articles/${encodeURIComponent(id)}/like`,
+        { liked },
+        { ...options, skipAuth: true }
       )
   };
 

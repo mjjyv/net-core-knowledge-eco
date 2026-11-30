@@ -333,6 +333,31 @@ public class ArticlesController : ControllerBase
         return NoContent();
     }
 
+    /// <summary>
+    /// Tăng hoặc giảm lượt thích (Heart Like) cho một bài viết tri thức.
+    /// </summary>
+    [HttpPost("{id:guid}/like")]
+    [AllowAnonymous]
+    [ProducesResponseType(typeof(ApiResponse<ArticleLikeResponseDto>), StatusCodes.Status200OK)]
+    [ProducesResponseType(typeof(ProblemDetails), StatusCodes.Status404NotFound)]
+    public async Task<ActionResult<ApiResponse<ArticleLikeResponseDto>>> ToggleLike(
+        [FromRoute] Guid id,
+        [FromBody] ArticleLikeRequestDto? request,
+        CancellationToken cancellationToken = default)
+    {
+        var liked = request?.Liked ?? true;
+        var result = await _articleService.ToggleLikeAsync(id, liked, cancellationToken);
+        if (result == null)
+        {
+            return NotFound(CreateProblemDetails(
+                StatusCodes.Status404NotFound,
+                "Không tìm thấy bài viết",
+                $"Không tìm thấy bài viết với mã '{id}'."));
+        }
+
+        return Ok(ApiResponse<ArticleLikeResponseDto>.Ok(result, "Cập nhật lượt thích bài viết thành công."));
+    }
+
     private async Task<ActionResult?> AuthorizeArticleModificationAsync(
         Guid id,
         string actionDescription,

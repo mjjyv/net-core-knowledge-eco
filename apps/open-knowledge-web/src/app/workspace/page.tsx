@@ -826,14 +826,23 @@ export default function WebPkmWorkspacePage() {
                         value={activeNote.markdownContent}
                         onChange={(nextMd) => handleFieldChange({ markdownContent: nextMd })}
                         defaultMode="markdown"
+                        hidePreviewTab
                       />
                       <div className="rounded-xl border border-[var(--border-hairline)] bg-[var(--bg-canvas)] p-6">
-                        <RichContentRenderer markdown={activeNote.markdownContent} downgradeH1 />
+                        <RichContentRenderer
+                          markdown={activeNote.markdownContent}
+                          apiBaseUrl={webApiClient.getBaseUrl()}
+                          downgradeH1
+                        />
                       </div>
                     </div>
                   ) : (
                     <div className="mx-auto max-w-[72ch] py-4">
-                      <RichContentRenderer markdown={activeNote.markdownContent} downgradeH1 />
+                      <RichContentRenderer
+                        markdown={activeNote.markdownContent}
+                        apiBaseUrl={webApiClient.getBaseUrl()}
+                        downgradeH1
+                      />
                     </div>
                   )}
                 </div>

@@ -231,4 +231,51 @@ test.describe("The Ecosystem Web-Only MVP E2E & Security Suite (Phase 23)", () =
     await expect(page.getByText(/Xuất bản/i).first()).toBeVisible();
     await expect(page.getByText(/Biên soạn bởi/i)).toBeVisible();
   });
+
+  test("Workspace Live Preview, List styles, Split hides preview tab, and Article Heart Like works", async ({
+    page
+  }) => {
+    await page.goto("/workspace");
+    await expect(page.getByRole("heading", { name: /Không Gian Ghi Chú/i })).toBeVisible();
+
+    // 1. In Split ("Chia đôi") mode, the left editor hides "Xem trước" tab
+    await page.getByRole("button", { name: "Chia đôi" }).click();
+    await expect(page.getByRole("button", { name: "Xem trước" })).toHaveCount(0);
+
+    // 2. Switch to "Trình soạn Studio" ("Trực quan" live preview)
+    await page.getByRole("button", { name: "Trình soạn Studio" }).click();
+    await page.getByRole("button", { name: "Trực quan" }).click();
+
+    const proseMirror = page.locator(".tiptap-live-preview");
+    await expect(proseMirror).toBeVisible();
+
+    // Verify <ul> inside .tiptap-live-preview has visible disc list style
+    const ulListStyle = await proseMirror.locator("ul").first().evaluate((el) => {
+      return window.getComputedStyle(el).listStyleType;
+    });
+    expect(ulListStyle).not.toBe("none");
+
+    // Click H1 inside Live Preview -> active-block-markdown-bar reveals "# ..."
+    await proseMirror.locator("h1").first().click();
+    const mdBar = page.getByTestId("active-block-markdown-bar");
+    await expect(mdBar).toBeVisible();
+    await expect(mdBar.locator("input")).toHaveValue(/^#\s+/);
+
+    // 3. Article Heart Like on /articles and /articles/[slug]
+    await page.goto("/articles");
+    const firstLikeBtn = page.getByTestId("article-like-button").first();
+    await expect(firstLikeBtn).toBeVisible();
+    const beforeText = (await firstLikeBtn.innerText()).trim();
+    const beforeNum = Number.parseInt(beforeText, 10) || 0;
+
+    await Promise.all([
+      page.waitForResponse(
+        (res) => res.url().includes("/api/v1/articles/") && res.url().includes("/like") && res.status() === 200
+      ),
+      firstLikeBtn.click()
+    ]);
+
+    await expect(firstLikeBtn).toHaveAttribute("aria-pressed", "true");
+    await expect(firstLikeBtn).toContainText(String(beforeNum + 1));
+  });
 });

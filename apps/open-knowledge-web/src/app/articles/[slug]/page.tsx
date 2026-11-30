@@ -22,6 +22,7 @@ import {
 import type { Metadata } from "next";
 import Link from "next/link";
 import { notFound } from "next/navigation";
+import { ArticleLikeButton } from "@/components/articles/ArticleLikeButton";
 import { ArticleShareButton } from "@/components/articles/ArticleShareButton";
 import { ArticleWorkspaceActions } from "@/components/articles/ArticleWorkspaceActions";
 import { getClientApiBaseUrl } from "@/lib/api-config";
@@ -239,6 +240,10 @@ export default async function ArticleDetailPage({ params }: ArticleDetailPagePro
                 </div>
 
                 <div className="flex flex-wrap items-center gap-2">
+                  <ArticleLikeButton
+                    articleId={article.id}
+                    initialLikeCount={article.likeCount ?? 0}
+                  />
                   <ArticleShareButton title={article.title} slug={article.slug} />
                   <ArticleWorkspaceActions
                     articleId={article.id}

@@ -2,6 +2,7 @@ import { ArticleStatus, type ArticleResponseDto, type TopicOverviewDto } from "@
 import { ArrowLeft, ArrowRight, BookOpenText, Clock, Eye, FileText, GitBranch, Search, Sigma, Tag } from "lucide-react";
 import type { Metadata } from "next";
 import Link from "next/link";
+import { ArticleLikeButton } from "@/components/articles/ArticleLikeButton";
 import {
   formatRoleLabel,
   formatVietnameseDate,
@@ -338,6 +339,11 @@ export default async function ArticlesPage({ searchParams }: ArticlesPageProps) 
                             <Eye className="h-3.5 w-3.5" />
                             {article.viewCount}
                           </span>
+                          <ArticleLikeButton
+                            articleId={article.id}
+                            initialLikeCount={article.likeCount ?? 0}
+                            compact
+                          />
                         </div>
                       </div>
                     </article>

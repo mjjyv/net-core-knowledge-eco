@@ -160,6 +160,7 @@ public class ArticleResponseDto
     public ArticleStatus Status { get; set; }
     public string StatusName => Status.ToString();
     public int ViewCount { get; set; }
+    public int LikeCount { get; set; }
     public int ReadingTimeMinutes { get; set; }
     public int WordCount { get; set; }
     public bool HasMath { get; set; }
@@ -262,4 +263,22 @@ public class ArticleBundleDto
     public List<ArticleAttachmentLinkDto> Attachments { get; set; } = new();
     public List<ArticleBlockDto> Blocks { get; set; } = new();
     public DateTime ExportedAt { get; set; } = DateTime.UtcNow;
+}
+
+/// <summary>
+/// DTO yêu cầu thả tim / bỏ tim (Heart Like) cho một bài viết.
+/// </summary>
+public class ArticleLikeRequestDto
+{
+    public bool Liked { get; set; } = true;
+}
+
+/// <summary>
+/// DTO phản hồi số lượt thích hiện tại sau khi thả tim / bỏ tim bài viết.
+/// </summary>
+public class ArticleLikeResponseDto
+{
+    public Guid ArticleId { get; set; }
+    public int LikeCount { get; set; }
+    public bool Liked { get; set; }
 }

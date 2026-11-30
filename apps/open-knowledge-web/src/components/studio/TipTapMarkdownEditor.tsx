@@ -3,7 +3,9 @@
 import { EcosystemApiError } from "@ecosystem/contracts";
 import { RichContentRenderer } from "@ecosystem/rich-content";
 import Placeholder from "@tiptap/extension-placeholder";
-import { EditorContent, useEditor } from "@tiptap/react";
+import { Plugin, PluginKey } from "@tiptap/pm/state";
+import { Decoration, DecorationSet } from "@tiptap/pm/view";
+import { EditorContent, Extension, Node, useEditor, type Editor } from "@tiptap/react";
 import StarterKit from "@tiptap/starter-kit";
 import {
   Bold,
@@ -26,6 +28,185 @@ import { markdownToTipTapHtml, tipTapHtmlToMarkdown } from "@/lib/markdown-tipta
 
 type EditorMode = "wysiwyg" | "markdown" | "preview";
 
+interface ActiveBlockSnapshot {
+  label: string;
+  pos: number;
+  nodeSize: number;
+  markdown: string;
+}
+
+const LiveImage = Node.create({
+  name: "image",
+  group: "block",
+  atom: true,
+  draggable: true,
+  addAttributes() {
+    return {
+      src: { default: null },
+      alt: { default: "" },
+      "data-raw-src": { default: null }
+    };
+  },
+  parseHTML() {
+    return [{ tag: "img[src]" }];
+  },
+  renderHTML({ HTMLAttributes }) {
+    return ["img", HTMLAttributes];
+  }
+});
+
+const activeMdPluginKey = new PluginKey("activeMarkdownDecoration");
+
+const ActiveMarkdownDecoration = Extension.create({
+  name: "activeMarkdownDecoration",
+  addProseMirrorPlugins() {
+    return [
+      new Plugin({
+        key: activeMdPluginKey,
+        props: {
+          decorations: (state) => {
+            const { selection } = state;
+            const $from = selection.$from;
+
+            // If an atom node (e.g. image) is selected via NodeSelection
+            const selectedNode = (selection as { node?: { nodeSize: number; type: { name: string } } }).node;
+            if (selectedNode) {
+              return DecorationSet.create(state.doc, [
+                Decoration.node(selection.from, selection.from + selectedNode.nodeSize, {
+                  class: "is-active-md-node"
+                })
+              ]);
+            }
+
+            for (let depth = $from.depth; depth >= 1; depth -= 1) {
+              const node = $from.node(depth);
+              const pos = $from.before(depth);
+              const name = node.type.name;
+
+              if (name === "heading") {
+                const level = Number(node.attrs.level ?? 1);
+                return DecorationSet.create(state.doc, [
+                  Decoration.node(pos, pos + node.nodeSize, {
+                    class: "is-active-md-node",
+                    "data-md-prefix": `${"#".repeat(level)} `
+                  })
+                ]);
+              }
+
+              if (name === "blockquote") {
+                return DecorationSet.create(state.doc, [
+                  Decoration.node(pos, pos + node.nodeSize, {
+                    class: "is-active-md-node",
+                    "data-md-prefix": "> "
+                  })
+                ]);
+              }
+
+              if (name === "listItem") {
+                const parentName = depth > 1 ? $from.node(depth - 1).type.name : "";
+                return DecorationSet.create(state.doc, [
+                  Decoration.node(pos, pos + node.nodeSize, {
+                    class: "is-active-md-node",
+                    "data-md-prefix": parentName === "orderedList" ? "1. " : "- "
+                  })
+                ]);
+              }
+
+              if (name === "codeBlock") {
+                return DecorationSet.create(state.doc, [
+                  Decoration.node(pos, pos + node.nodeSize, {
+                    class: "is-active-md-node",
+                    "data-md-prefix": "``` "
+                  })
+                ]);
+              }
+            }
+
+            return DecorationSet.empty;
+          }
+        }
+      })
+    ];
+  }
+});
+
+function extractActiveBlockSnapshot(activeEditor: Editor): ActiveBlockSnapshot | null {
+  const { selection } = activeEditor.state;
+  const selectedNode = (selection as {
+    node?: { type: { name: string }; nodeSize: number; attrs: Record<string, unknown> };
+  }).node;
+
+  if (selectedNode?.type.name === "image") {
+    const alt = String(selectedNode.attrs.alt ?? "");
+    const rawSrc = String(selectedNode.attrs["data-raw-src"] ?? selectedNode.attrs.src ?? "");
+    return {
+      label: "IMG",
+      pos: selection.from,
+      nodeSize: selectedNode.nodeSize,
+      markdown: `![${alt}](${rawSrc})`
+    };
+  }
+
+  const { $from } = selection;
+  for (let depth = $from.depth; depth >= 1; depth -= 1) {
+    const node = $from.node(depth);
+    const pos = $from.before(depth);
+    const name = node.type.name;
+    const text = node.textContent;
+
+    if (name === "heading") {
+      const level = Number(node.attrs.level ?? 1);
+      return {
+        label: `H${level}`,
+        pos,
+        nodeSize: node.nodeSize,
+        markdown: `${"#".repeat(level)} ${text}`
+      };
+    }
+
+    if (name === "blockquote") {
+      return {
+        label: "Quote",
+        pos,
+        nodeSize: node.nodeSize,
+        markdown: `> ${text}`
+      };
+    }
+
+    if (name === "listItem") {
+      const parentName = depth > 1 ? $from.node(depth - 1).type.name : "";
+      const prefix = parentName === "orderedList" ? "1. " : "- ";
+      return {
+        label: parentName === "orderedList" ? "OL" : "UL",
+        pos,
+        nodeSize: node.nodeSize,
+        markdown: `${prefix}${text}`
+      };
+    }
+
+    if (name === "codeBlock") {
+      const lang = String(node.attrs.language ?? "");
+      return {
+        label: "Code",
+        pos,
+        nodeSize: node.nodeSize,
+        markdown: `\`\`\`${lang}\n${text}\n\`\`\``
+      };
+    }
+
+    if (name === "paragraph" && depth === 1) {
+      return {
+        label: "P",
+        pos,
+        nodeSize: node.nodeSize,
+        markdown: text
+      };
+    }
+  }
+
+  return null;
+}
+
 export interface TipTapMarkdownEditorProps {
   value: string;
   onChange: (nextMarkdown: string) => void;
@@ -34,44 +215,71 @@ export interface TipTapMarkdownEditorProps {
    */
   documentKey?: string;
   defaultMode?: EditorMode;
+  hidePreviewTab?: boolean;
 }
 
 export function TipTapMarkdownEditor({
   value,
   onChange,
   documentKey,
-  defaultMode = "wysiwyg"
+  defaultMode = "wysiwyg",
+  hidePreviewTab = false
 }: TipTapMarkdownEditorProps) {
-  const [mode, setMode] = useState<EditorMode>(defaultMode);
+  const [mode, setMode] = useState<EditorMode>(
+    hidePreviewTab && defaultMode === "preview" ? "markdown" : defaultMode
+  );
   const [uploading, setUploading] = useState(false);
   const [uploadError, setUploadError] = useState<string | null>(null);
+  const [activeBlock, setActiveBlock] = useState<ActiveBlockSnapshot | null>(null);
+  const [activeBlockDraft, setActiveBlockDraft] = useState("");
   const suppressUpdateRef = useRef(false);
   const lastEmittedRef = useRef(value);
+  const apiBaseUrl = webApiClient.getBaseUrl();
 
   const editor = useEditor({
     extensions: [
       StarterKit,
+      LiveImage,
+      ActiveMarkdownDecoration,
       Placeholder.configure({
         placeholder: "Soạn nội dung tri thức tại đây..."
       })
     ],
-    content: markdownToTipTapHtml(value),
+    content: markdownToTipTapHtml(value, apiBaseUrl),
     immediatelyRender: false,
     editorProps: {
       attributes: {
         class:
-          "min-h-[380px] px-5 py-4 text-[15px] leading-relaxed text-[var(--text-primary)] outline-none max-w-none"
+          "tiptap-live-preview min-h-[380px] px-5 py-4 text-[15px] leading-relaxed text-[var(--text-primary)] outline-none max-w-none"
+      }
+    },
+    onSelectionUpdate: ({ editor: activeEditor }) => {
+      const snap = extractActiveBlockSnapshot(activeEditor);
+      setActiveBlock(snap);
+      if (snap) {
+        setActiveBlockDraft(snap.markdown);
       }
     },
     onUpdate: ({ editor: activeEditor }) => {
       if (suppressUpdateRef.current) {
         return;
       }
+      const snap = extractActiveBlockSnapshot(activeEditor);
+      setActiveBlock(snap);
+      if (snap) {
+        setActiveBlockDraft(snap.markdown);
+      }
       const nextMd = tipTapHtmlToMarkdown(activeEditor.getHTML());
       lastEmittedRef.current = nextMd;
       onChange(nextMd);
     }
   });
+
+  useEffect(() => {
+    if (hidePreviewTab && mode === "preview") {
+      setMode("markdown");
+    }
+  }, [hidePreviewTab, mode]);
 
   useEffect(() => {
     if (!editor) {
@@ -82,18 +290,18 @@ export function TipTapMarkdownEditor({
       return;
     }
 
-    const expectedHtml = markdownToTipTapHtml(value);
+    const expectedHtml = markdownToTipTapHtml(value, apiBaseUrl);
     if (editor.getHTML() !== expectedHtml) {
       suppressUpdateRef.current = true;
       editor.commands.setContent(expectedHtml, false);
       lastEmittedRef.current = value;
       suppressUpdateRef.current = false;
     }
-  }, [editor, documentKey, value]);
+  }, [editor, documentKey, value, apiBaseUrl]);
 
   function switchMode(nextMode: EditorMode) {
     if (nextMode === "wysiwyg" && editor) {
-      const convertedHtml = markdownToTipTapHtml(value);
+      const convertedHtml = markdownToTipTapHtml(value, apiBaseUrl);
       if (editor.getHTML() !== convertedHtml) {
         suppressUpdateRef.current = true;
         editor.commands.setContent(convertedHtml, false);
@@ -102,6 +310,18 @@ export function TipTapMarkdownEditor({
       }
     }
     setMode(nextMode);
+  }
+
+  function applyActiveBlockMarkdown() {
+    if (!editor || !activeBlock) {
+      return;
+    }
+    const replacementHtml = markdownToTipTapHtml(activeBlockDraft, apiBaseUrl);
+    editor
+      .chain()
+      .focus()
+      .insertContentAt({ from: activeBlock.pos, to: activeBlock.pos + activeBlock.nodeSize }, replacementHtml)
+      .run();
   }
 
   async function handleFileUpload(e: ChangeEvent<HTMLInputElement>) {
@@ -128,7 +348,7 @@ export function TipTapMarkdownEditor({
       onChange(nextMd);
       if (mode === "wysiwyg" && editor) {
         suppressUpdateRef.current = true;
-        editor.commands.setContent(markdownToTipTapHtml(nextMd), false);
+        editor.commands.setContent(markdownToTipTapHtml(nextMd, apiBaseUrl), false);
         suppressUpdateRef.current = false;
       }
     } catch (err) {
@@ -168,18 +388,20 @@ export function TipTapMarkdownEditor({
             <FileCode2 className="h-3.5 w-3.5" />
             Markdown
           </button>
-          <button
-            type="button"
-            onClick={() => switchMode("preview")}
-            className={`inline-flex items-center gap-1 rounded-md px-2.5 py-1 font-medium transition-colors ${
-              mode === "preview"
-                ? "bg-[var(--bg-surface)] font-semibold text-[var(--accent-primary)] shadow-2xs"
-                : "text-[var(--text-secondary)] hover:text-[var(--text-primary)]"
-            }`}
-          >
-            <Eye className="h-3.5 w-3.5" />
-            Xem trước
-          </button>
+          {!hidePreviewTab ? (
+            <button
+              type="button"
+              onClick={() => switchMode("preview")}
+              className={`inline-flex items-center gap-1 rounded-md px-2.5 py-1 font-medium transition-colors ${
+                mode === "preview"
+                  ? "bg-[var(--bg-surface)] font-semibold text-[var(--accent-primary)] shadow-2xs"
+                  : "text-[var(--text-secondary)] hover:text-[var(--text-primary)]"
+              }`}
+            >
+              <Eye className="h-3.5 w-3.5" />
+              Xem trước
+            </button>
+          ) : null}
         </div>
 
         <div className="flex flex-wrap items-center gap-1">
@@ -321,7 +543,39 @@ export function TipTapMarkdownEditor({
       ) : null}
 
       {mode === "wysiwyg" ? (
-        <EditorContent editor={editor} />
+        <>
+          {activeBlock ? (
+            <div
+              data-testid="active-block-markdown-bar"
+              className="flex flex-wrap items-center gap-2 border-b border-[var(--border-hairline)] bg-[var(--bg-canvas)] px-3 py-1.5 text-xs"
+            >
+              <span className="rounded bg-[var(--accent-soft)] px-1.5 py-0.5 font-mono text-[10px] font-bold text-[var(--accent-primary)]">
+                {activeBlock.label}
+              </span>
+              <input
+                type="text"
+                value={activeBlockDraft}
+                onChange={(e) => setActiveBlockDraft(e.target.value)}
+                onKeyDown={(e) => {
+                  if (e.key === "Enter") {
+                    e.preventDefault();
+                    applyActiveBlockMarkdown();
+                  }
+                }}
+                aria-label="Chỉnh sửa Markdown khối đang chọn"
+                className="min-w-[200px] flex-1 rounded border border-[var(--border-hairline)] bg-[var(--bg-surface)] px-2 py-1 font-mono text-[12px] text-[var(--text-primary)] focus:border-[var(--accent-primary)] focus:outline-none"
+              />
+              <button
+                type="button"
+                onClick={applyActiveBlockMarkdown}
+                className="rounded border border-[var(--border-hairline)] bg-[var(--bg-surface)] px-2 py-1 font-medium text-[var(--accent-primary)] hover:border-[var(--accent-primary)]"
+              >
+                Áp dụng
+              </button>
+            </div>
+          ) : null}
+          <EditorContent editor={editor} />
+        </>
       ) : mode === "markdown" ? (
         <textarea
           value={value}

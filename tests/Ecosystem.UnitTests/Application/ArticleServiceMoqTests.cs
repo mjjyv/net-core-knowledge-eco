@@ -251,4 +251,33 @@ public class ArticleServiceMoqTests
         _mockArticleRepo.Verify(r => r.Remove(existing), Times.Once);
         _mockUnitOfWork.Verify(u => u.SaveChangesAsync(It.IsAny<CancellationToken>()), Times.Once);
     }
+
+    [Fact]
+    public async Task ToggleLikeAsync_IncrementsDecrementsAndClampsAtZero()
+    {
+        // Arrange
+        var articleId = Guid.NewGuid();
+        var existing = new Article { Id = articleId, Title = "Likeable Article", LikeCount = 0 };
+        _mockArticleRepo.Setup(r => r.GetByIdAsync(articleId, It.IsAny<CancellationToken>()))
+            .ReturnsAsync(existing);
+        _mockUnitOfWork.Setup(u => u.SaveChangesAsync(It.IsAny<CancellationToken>()))
+            .ReturnsAsync(1);
+
+        // Act 1: Like (+1)
+        var liked = await _service.ToggleLikeAsync(articleId, liked: true);
+        Assert.NotNull(liked);
+        Assert.True(liked.Liked);
+        Assert.Equal(1, liked.LikeCount);
+
+        // Act 2: Unlike (-1)
+        var unliked = await _service.ToggleLikeAsync(articleId, liked: false);
+        Assert.NotNull(unliked);
+        Assert.False(unliked.Liked);
+        Assert.Equal(0, unliked.LikeCount);
+
+        // Act 3: Unlike again when already 0 (clamped at 0)
+        var clamped = await _service.ToggleLikeAsync(articleId, liked: false);
+        Assert.NotNull(clamped);
+        Assert.Equal(0, clamped.LikeCount);
+    }
 }
