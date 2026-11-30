@@ -6,8 +6,8 @@ import { StudioShell } from "@/components/studio/StudioShell";
 export default function NewArticlePage() {
   return (
     <StudioShell
-      title="Soạn Bài Viết Tri Thức Mới"
-      subtitle="Hỗ trợ trình soạn thảo TipTap WYSIWYG, Markdown Source, tải tệp đính kèm và xem trước AST."
+      title="Soạn Bài Viết Mới"
+      subtitle="Hỗ trợ soạn thảo trực quan, mã nguồn Markdown, tải tệp đính kèm và xem trước nội dung."
     >
       <ArticleEditorForm mode="create" />
     </StudioShell>

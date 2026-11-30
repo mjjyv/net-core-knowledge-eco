@@ -14,6 +14,7 @@ namespace Ecosystem.WebAPI.Hubs;
 public class CollaborationHub : Hub
 {
     private const int MaxCrdtFrameBytes = 1024 * 1024; // 1MB guard per binary frame
+    private static readonly System.Collections.Concurrent.ConcurrentDictionary<string, string> ConnectionRoomBindings = new();
 
     private readonly IRealtimePresenceCache? _presenceCache;
     private readonly IClassroomPresenceTracker? _classroomTracker;
@@ -53,8 +54,24 @@ public class CollaborationHub : Hub
         });
     }
 
+    /// <summary>
+    /// Gắn ngữ cảnh mã phòng học để kiểm soát phân quyền đồng biên tập CRDT theo phiên Classroom.
+    /// </summary>
+    public Task BindClassroomRoom(string roomCode)
+    {
+        if (string.IsNullOrWhiteSpace(roomCode))
+        {
+            ConnectionRoomBindings.TryRemove(Context.ConnectionId, out _);
+            return Task.CompletedTask;
+        }
+
+        ConnectionRoomBindings[Context.ConnectionId] = roomCode.Trim();
+        return Task.CompletedTask;
+    }
+
     public async Task LeaveDocument(string articleId)
     {
+        ConnectionRoomBindings.TryRemove(Context.ConnectionId, out _);
         if (string.IsNullOrWhiteSpace(articleId))
         {
             return;
@@ -192,11 +209,24 @@ public class CollaborationHub : Hub
     }
 
     /// <summary>
-    /// Yjs CRDT Cập nhật gia tăng: Lưu vào bộ đệm RAM phù du và phát sóng tới các thành viên khác.
+    /// Yjs CRDT Cập nhật gia tăng: Kiểm tra quyền đồng biên tập trong phòng học, lưu đệm RAM và phát sóng.
     /// </summary>
     public async Task SendCrdtUpdate(string articleId, byte[] update)
     {
         ValidateCrdtPayload(articleId, update);
+
+        if (ConnectionRoomBindings.TryGetValue(Context.ConnectionId, out var boundRoom) && _classroomTracker != null)
+        {
+            var (userId, _, role) = HubIdentityHelper.ExtractIdentity(Context);
+            var isPrivileged = string.Equals(role, AuthConstants.Roles.Host, StringComparison.OrdinalIgnoreCase)
+                               || string.Equals(role, AuthConstants.Roles.Presenter, StringComparison.OrdinalIgnoreCase);
+
+            if (!isPrivileged && !_classroomTracker.CanUserInteract(boundRoom, userId))
+            {
+                throw new HubException("Bạn chưa được Giảng viên cấp quyền tương tác để chỉnh sửa tài liệu đồng biên tập.");
+            }
+        }
+
         var normalizedId = articleId.Trim();
 
         _presenceCache?.AppendCrdtUpdate(normalizedId, update);
@@ -221,6 +251,7 @@ public class CollaborationHub : Hub
 
     public override async Task OnDisconnectedAsync(Exception? exception)
     {
+        ConnectionRoomBindings.TryRemove(Context.ConnectionId, out _);
         _presenceCache?.RemoveConnectionFromAllArticles(Context.ConnectionId);
         await base.OnDisconnectedAsync(exception);
     }

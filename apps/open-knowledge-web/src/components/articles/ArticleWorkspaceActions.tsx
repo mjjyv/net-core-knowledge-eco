@@ -1,26 +1,23 @@
 "use client";
 
 import { EcosystemApiError } from "@ecosystem/contracts";
-import { BookmarkCheck, BookmarkPlus, Download, Edit3, FolderOpen } from "lucide-react";
+import { BookmarkCheck, BookmarkPlus, Edit3, FolderOpen } from "lucide-react";
 import Link from "next/link";
-import { useEffect, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import { useAuth } from "@/components/auth/AuthProvider";
 import { webApiClient } from "@/lib/client-api";
-import { pkmVault } from "@/lib/pkm-vault";
+import { getPkmVaultForUser } from "@/lib/pkm-vault";
 
 export interface ArticleWorkspaceActionsProps {
   articleId: string;
   slug: string;
   title: string;
-  exportZipHref: string;
 }
 
-export function ArticleWorkspaceActions({
-  articleId,
-  exportZipHref
-}: ArticleWorkspaceActionsProps) {
-  const { isAuthenticated, hasRole } = useAuth();
+export function ArticleWorkspaceActions({ articleId }: ArticleWorkspaceActionsProps) {
+  const { user, isAuthenticated, hasRole } = useAuth();
   const canEdit = isAuthenticated && hasRole("Host", "Presenter");
+  const vault = useMemo(() => getPkmVaultForUser(user?.id), [user?.id]);
 
   const [savedInIndexedDb, setSavedInIndexedDb] = useState(false);
   const [saving, setSaving] = useState(false);
@@ -28,7 +25,8 @@ export function ArticleWorkspaceActions({
 
   useEffect(() => {
     let active = true;
-    void pkmVault
+    setSavedInIndexedDb(false);
+    void vault
       .getNoteById(articleId)
       .then((found) => {
         if (active && found) {
@@ -42,7 +40,7 @@ export function ArticleWorkspaceActions({
     return () => {
       active = false;
     };
-  }, [articleId]);
+  }, [articleId, vault]);
 
   async function handleSaveToWorkspace() {
     setSaving(true);
@@ -50,13 +48,13 @@ export function ArticleWorkspaceActions({
 
     try {
       const bundle = await webApiClient.articles.getBundle(articleId);
-      await pkmVault.saveArticleBundle(bundle);
+      await vault.saveArticleBundle(bundle);
       setSavedInIndexedDb(true);
     } catch (err) {
       setErrorMessage(
         err instanceof EcosystemApiError
           ? err.message
-          : "Không thể tải gói ecosystem://bundle vào IndexedDB Workspace."
+          : "Không thể tải bài viết vào Workspace ngoại tuyến."
       );
     } finally {
       setSaving(false);
@@ -64,16 +62,16 @@ export function ArticleWorkspaceActions({
   }
 
   return (
-    <div className="flex flex-col items-end gap-1.5">
+    <div className="flex flex-col items-start gap-2 sm:items-end">
       <div className="flex flex-wrap items-center gap-2">
         <button
           type="button"
           onClick={() => void handleSaveToWorkspace()}
           disabled={saving}
-          className={`inline-flex items-center gap-1.5 rounded-xl px-3.5 py-1.5 text-xs font-semibold transition ${
+          className={`inline-flex min-h-9 items-center gap-1.5 rounded-lg px-3.5 py-1.5 text-xs font-semibold transition-colors ${
             savedInIndexedDb
-              ? "border border-emerald-200 bg-emerald-50 text-emerald-800 hover:bg-emerald-100"
-              : "bg-indigo-600 text-white hover:bg-indigo-700"
+              ? "border border-emerald-300/70 bg-emerald-50 text-emerald-800 hover:bg-emerald-100 dark:border-emerald-800 dark:bg-emerald-950/60 dark:text-emerald-300"
+              : "bg-[var(--accent-primary)] text-[var(--accent-on-primary)] hover:bg-[var(--accent-primary-hover)]"
           } disabled:opacity-60`}
         >
           {savedInIndexedDb ? (
@@ -81,40 +79,33 @@ export function ArticleWorkspaceActions({
           ) : (
             <BookmarkPlus className="h-3.5 w-3.5" />
           )}
-          {saving ? "Đang lưu..." : savedInIndexedDb ? "Đã lưu vào Workspace" : "Lưu vào Workspace"}
+          <span>{saving ? "Đang lưu..." : savedInIndexedDb ? "Đã lưu ngoại tuyến" : "Lưu vào Workspace"}</span>
         </button>
 
         {savedInIndexedDb ? (
           <Link
             href={`/workspace?noteId=${encodeURIComponent(articleId)}`}
-            className="inline-flex items-center gap-1 rounded-xl border border-indigo-200 bg-indigo-50 px-3 py-1.5 text-xs font-semibold text-indigo-700 hover:bg-indigo-100"
+            className="inline-flex min-h-9 items-center gap-1.5 rounded-lg border border-[var(--border-hairline)] bg-[var(--bg-surface)] px-3 py-1.5 text-xs font-semibold text-[var(--text-primary)] hover:bg-[var(--bg-subtle)]"
           >
-            <FolderOpen className="h-3.5 w-3.5" />
-            Mở Workspace
+            <FolderOpen className="h-3.5 w-3.5 text-[var(--accent-primary)]" />
+            <span>Mở Workspace</span>
           </Link>
         ) : null}
 
-        <a
-          href={exportZipHref}
-          download
-          className="inline-flex items-center gap-1.5 rounded-xl border border-slate-200 bg-slate-50 px-3.5 py-1.5 text-xs font-semibold text-slate-700 transition hover:border-indigo-300 hover:bg-indigo-50 hover:text-indigo-700"
-        >
-          <Download className="h-3.5 w-3.5" />
-          Tải gói ZIP (.zip)
-        </a>
-
         {canEdit ? (
           <Link
-            href={`/studio/articles/${articleId}/edit`}
-            className="inline-flex items-center gap-1.5 rounded-xl border border-slate-200 bg-white px-3 py-1.5 text-xs font-semibold text-slate-700 hover:bg-slate-100"
+            href={`/studio/articles/${encodeURIComponent(articleId)}/edit`}
+            className="inline-flex min-h-9 items-center gap-1.5 rounded-lg border border-[var(--border-hairline)] bg-[var(--bg-surface)] px-3 py-1.5 text-xs font-semibold text-[var(--text-secondary)] hover:bg-[var(--bg-subtle)] hover:text-[var(--text-primary)]"
           >
             <Edit3 className="h-3.5 w-3.5" />
-            Chỉnh sửa
+            <span>Chỉnh sửa</span>
           </Link>
         ) : null}
       </div>
 
-      {errorMessage ? <span className="text-[11px] text-rose-600">{errorMessage}</span> : null}
+      {errorMessage ? (
+        <p className="text-xs text-rose-600 dark:text-rose-400">{errorMessage}</p>
+      ) : null}
     </div>
   );
 }

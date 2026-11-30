@@ -12,7 +12,7 @@ export function buildSandboxedSrcDoc(code: string): string {
   const normalized = code.trim();
   const cspMeta = `<meta http-equiv="Content-Security-Policy" content="${SANDBOX_CSP}" />`;
   const baseStyles =
-    "<style>body{margin:0;padding:16px;font-family:system-ui,-apple-system,sans-serif;color:#0f172a;background:#ffffff;}</style>";
+    "<style>body{margin:0;padding:16px;font-family:system-ui,-apple-system,sans-serif;color:#16181d;background:#faf9f6;}</style>";
 
   if (/<html[\s>]/i.test(normalized)) {
     if (/<head[\s>]/i.test(normalized)) {
@@ -53,23 +53,23 @@ export function SandboxedIframe({
   const srcDoc = buildSandboxedSrcDoc(code);
 
   return (
-    <div className="my-4 overflow-hidden rounded-2xl border border-indigo-200 bg-white shadow-xs">
-      <div className="flex items-center justify-between border-b border-indigo-100 bg-indigo-50/70 px-4 py-2 text-xs">
-        <div className="flex items-center gap-2 font-semibold text-indigo-900">
+    <div className="my-5 overflow-hidden rounded-xl border border-[var(--border-hairline)] bg-[var(--bg-surface)]">
+      <div className="flex items-center justify-between border-b border-[var(--border-hairline)] bg-[var(--bg-subtle)] px-4 py-2 text-xs">
+        <div className="flex items-center gap-2 font-medium text-[var(--text-primary)]">
           <span className="inline-block h-2 w-2 rounded-full bg-emerald-500" />
-          <span>Sandbox · CSP Strict (allow-scripts only)</span>
+          <span>Sandbox · CSP Strict</span>
         </div>
         <button
           type="button"
           onClick={() => setShowSource((prev) => !prev)}
-          className="rounded-lg border border-indigo-200 bg-white px-2.5 py-1 text-[11px] font-medium text-indigo-700 hover:bg-indigo-50"
+          className="rounded-md border border-[var(--border-hairline)] bg-[var(--bg-surface)] px-2.5 py-1 text-[11px] font-medium text-[var(--text-secondary)] transition-colors hover:border-[var(--border-strong)] hover:text-[var(--text-primary)]"
         >
           {showSource ? "Xem kết quả chạy" : "Xem mã nguồn"}
         </button>
       </div>
 
       {showSource ? (
-        <pre className="max-h-80 overflow-x-auto bg-slate-900 p-4 font-mono text-xs text-slate-100">
+        <pre className="max-h-80 overflow-x-auto bg-[#0b0f14] p-4 font-mono text-xs text-slate-100">
           <code>{code}</code>
         </pre>
       ) : (
@@ -79,7 +79,7 @@ export function SandboxedIframe({
           referrerPolicy="no-referrer"
           srcDoc={srcDoc}
           style={{ height: `${heightPx}px` }}
-          className="w-full border-0 bg-white"
+          className="w-full border-0 bg-[#faf9f6]"
         />
       )}
     </div>

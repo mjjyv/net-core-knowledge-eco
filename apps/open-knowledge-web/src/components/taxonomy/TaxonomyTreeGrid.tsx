@@ -1,5 +1,5 @@
 import type { TopicOverviewDto } from "@ecosystem/contracts";
-import { BookText, FolderTree, Layers } from "lucide-react";
+import { ArrowUpRight, BookText, FolderTree, Layers } from "lucide-react";
 import Link from "next/link";
 
 interface TaxonomyTreeGridProps {
@@ -12,82 +12,89 @@ export function TaxonomyTreeGrid({ topics, maxTopics }: TaxonomyTreeGridProps) {
 
   if (visibleTopics.length === 0) {
     return (
-      <div className="rounded-2xl border border-dashed border-slate-300 bg-white p-8 text-center text-sm text-slate-500">
-        Chưa có dữ liệu Cây Tri Thức nào từ máy chủ Backend. Hãy khởi động{" "}
-        <code className="rounded bg-slate-100 px-1.5 py-0.5 font-mono text-xs text-slate-700">
-          Ecosystem.WebAPI
-        </code>{" "}
-        để tải dữ liệu seed mặc định.
+      <div className="rounded-xl border border-dashed border-[var(--border-strong)] bg-[var(--bg-surface)] p-8 text-center text-sm text-[var(--text-muted)]">
+        Chưa có dữ liệu Cây Tri Thức từ máy chủ Backend. Hãy kiểm tra dịch vụ API để hiển thị dữ liệu.
       </div>
     );
   }
 
   return (
-    <div className="grid gap-6 md:grid-cols-2">
-      {visibleTopics.map((topic) => (
-        <section
-          key={topic.id}
-          className="flex flex-col rounded-2xl border border-slate-200 bg-white p-6 shadow-xs transition-shadow hover:shadow-md"
-        >
-          <div className="flex items-start justify-between gap-3">
-            <div>
-              <span className="inline-flex items-center gap-1 rounded-full bg-indigo-50 px-2.5 py-0.5 text-xs font-semibold text-indigo-700">
-                <FolderTree className="h-3.5 w-3.5" />
-                Topic · {topic.slug}
-              </span>
-              <h3 className="mt-2 text-lg font-bold text-slate-900">
-                <Link
-                  href={`/articles?topicId=${topic.id}`}
-                  className="hover:text-indigo-600 hover:underline"
-                >
-                  {topic.title}
-                </Link>
-              </h3>
-            </div>
-            <span className="rounded-lg bg-slate-100 px-2.5 py-1 text-xs font-semibold text-slate-600">
-              {topic.aspects.length} khía cạnh
-            </span>
-          </div>
+    <div className="grid gap-6 lg:grid-cols-2">
+      {visibleTopics.map((topic) => {
+        const topicArticleTotal = topic.aspects.reduce(
+          (sum, aspect) =>
+            sum + aspect.categories.reduce((catSum, cat) => catSum + cat.articleCount, 0),
+          0
+        );
 
-          {topic.description ? (
-            <p className="mt-2 text-sm leading-relaxed text-slate-600">{topic.description}</p>
-          ) : null}
-
-          <div className="mt-5 space-y-3 border-t border-slate-100 pt-4">
-            {topic.aspects.map((aspect) => (
-              <div key={aspect.id} className="rounded-xl bg-slate-50 p-3.5">
-                <div className="flex items-center gap-2 text-sm font-semibold text-slate-800">
-                  <Layers className="h-4 w-4 text-emerald-600" />
-                  <span>{aspect.title}</span>
-                </div>
-
-                {aspect.categories.length > 0 ? (
-                  <ul className="mt-2.5 grid gap-1.5 sm:grid-cols-2">
-                    {aspect.categories.map((cat) => (
-                      <li key={cat.id}>
-                        <Link
-                          href={`/articles?categoryId=${cat.id}`}
-                          className="flex items-center justify-between rounded-lg border border-slate-200/80 bg-white px-2.5 py-1.5 text-xs text-slate-700 transition hover:border-indigo-300 hover:bg-indigo-50/40"
-                        >
-                          <span className="inline-flex items-center gap-1.5 truncate font-medium">
-                            <BookText className="h-3.5 w-3.5 shrink-0 text-indigo-500" />
-                            <span className="truncate">{cat.title}</span>
-                          </span>
-                          <span className="ml-2 shrink-0 rounded bg-slate-100 px-1.5 py-0.5 font-mono text-[11px] text-slate-600">
-                            {cat.articleCount}
-                          </span>
-                        </Link>
-                      </li>
-                    ))}
-                  </ul>
-                ) : (
-                  <p className="mt-1.5 text-xs text-slate-400">Chưa có chuyên mục con.</p>
-                )}
+        return (
+          <section
+            key={topic.id}
+            className="flex flex-col rounded-xl border border-[var(--border-hairline)] bg-[var(--bg-surface)] p-6 transition-colors hover:border-[var(--border-strong)]"
+          >
+            <div className="flex flex-wrap items-start justify-between gap-3 border-b border-[var(--border-hairline)] pb-4">
+              <div className="min-w-0 flex-1">
+                <span className="inline-flex items-center gap-1.5 text-xs font-semibold text-[var(--accent-primary)]">
+                  <FolderTree className="h-3.5 w-3.5 shrink-0" />
+                  <span>Chủ đề · {topic.slug}</span>
+                </span>
+                <h3 className="mt-1.5 font-serif text-xl font-bold tracking-tight text-[var(--text-primary)]">
+                  <Link
+                    href={`/articles?topicId=${topic.id}`}
+                    className="inline-flex items-center gap-1.5 transition-colors hover:text-[var(--accent-primary)]"
+                  >
+                    <span>{topic.title}</span>
+                    <ArrowUpRight className="h-4 w-4 shrink-0 opacity-60" />
+                  </Link>
+                </h3>
+                {topic.description ? (
+                  <p className="mt-1.5 text-sm leading-relaxed text-[var(--text-secondary)]">
+                    {topic.description}
+                  </p>
+                ) : null}
               </div>
-            ))}
-          </div>
-        </section>
-      ))}
+
+              <div className="shrink-0 rounded-lg bg-[var(--bg-subtle)] px-2.5 py-1 text-xs font-medium text-[var(--text-secondary)]">
+                {topic.aspects.length} khía cạnh · {topicArticleTotal} bài
+              </div>
+            </div>
+
+            <div className="mt-4 divide-y divide-[var(--border-hairline)]">
+              {topic.aspects.map((aspect) => (
+                <div key={aspect.id} className="py-3.5 first:pt-1 last:pb-0">
+                  <div className="flex items-center gap-2 text-xs font-semibold uppercase tracking-wide text-[var(--text-muted)]">
+                    <Layers className="h-3.5 w-3.5 shrink-0 text-[var(--accent-primary)]" />
+                    <span>{aspect.title}</span>
+                  </div>
+
+                  {aspect.categories.length > 0 ? (
+                    <ul className="mt-2.5 space-y-1.5">
+                      {aspect.categories.map((cat) => (
+                        <li key={cat.id}>
+                          <Link
+                            href={`/articles?categoryId=${cat.id}`}
+                            className="group flex items-center justify-between gap-3 rounded-lg px-2.5 py-2 text-sm text-[var(--text-primary)] transition-colors hover:bg-[var(--bg-subtle)]"
+                          >
+                            <span className="flex min-w-0 items-center gap-2 font-medium">
+                              <BookText className="h-4 w-4 shrink-0 text-[var(--text-muted)] transition-colors group-hover:text-[var(--accent-primary)]" />
+                              <span className="leading-snug">{cat.title}</span>
+                            </span>
+                            <span className="shrink-0 rounded-md bg-[var(--bg-subtle)] px-2 py-0.5 font-mono text-xs text-[var(--text-secondary)] group-hover:bg-[var(--accent-soft)] group-hover:text-[var(--accent-primary)]">
+                              {cat.articleCount} bài
+                            </span>
+                          </Link>
+                        </li>
+                      ))}
+                    </ul>
+                  ) : (
+                    <p className="mt-2 text-xs text-[var(--text-muted)]">Chưa có chuyên mục con.</p>
+                  )}
+                </div>
+              ))}
+            </div>
+          </section>
+        );
+      })}
     </div>
   );
 }

@@ -49,25 +49,30 @@ public class MappingProfile : Profile
             .ForMember(dest => dest.Age, opt => opt.MapFrom(_ => 25))
             .ForMember(dest => dest.PhoneNumber, opt => opt.Ignore());
 
-        // Article Maps (Flattening 4-tier Breadcrumbs & Tags JSON)
+        // Article Maps (Flattening 4-tier Breadcrumbs, Metadata & Tags JSON)
         CreateMap<Article, ArticleResponseDto>()
             .ForMember(dest => dest.CategoryTitle, opt => opt.MapFrom(src => src.Category != null ? src.Category.Title : string.Empty))
             .ForMember(dest => dest.CategorySlug, opt => opt.MapFrom(src => src.Category != null ? src.Category.Slug : string.Empty))
-            .ForMember(dest => dest.AuthorName, opt => opt.MapFrom(src => src.Author != null
-                ? (!string.IsNullOrEmpty(src.Author.FullName) ? src.Author.FullName : src.Author.Username)
-                : string.Empty))
-            .ForMember(dest => dest.Tags, opt => opt.MapFrom(src => ArticleMappingExtensions.ParseTags(src.TagsJson)));
-
-        CreateMap<ArticleBlock, ArticleBlockDto>();
-
-        CreateMap<Article, ArticleDetailResponseDto>()
-            .IncludeBase<Article, ArticleResponseDto>()
             .ForMember(dest => dest.AspectId, opt => opt.MapFrom(src => src.Category != null ? src.Category.AspectId : Guid.Empty))
             .ForMember(dest => dest.AspectTitle, opt => opt.MapFrom(src => src.Category != null && src.Category.Aspect != null ? src.Category.Aspect.Title : string.Empty))
             .ForMember(dest => dest.AspectSlug, opt => opt.MapFrom(src => src.Category != null && src.Category.Aspect != null ? src.Category.Aspect.Slug : string.Empty))
             .ForMember(dest => dest.TopicId, opt => opt.MapFrom(src => src.Category != null && src.Category.Aspect != null ? src.Category.Aspect.TopicId : Guid.Empty))
             .ForMember(dest => dest.TopicTitle, opt => opt.MapFrom(src => src.Category != null && src.Category.Aspect != null && src.Category.Aspect.Topic != null ? src.Category.Aspect.Topic.Title : string.Empty))
             .ForMember(dest => dest.TopicSlug, opt => opt.MapFrom(src => src.Category != null && src.Category.Aspect != null && src.Category.Aspect.Topic != null ? src.Category.Aspect.Topic.Slug : string.Empty))
+            .ForMember(dest => dest.AuthorName, opt => opt.MapFrom(src => src.Author != null
+                ? (!string.IsNullOrEmpty(src.Author.FullName) ? src.Author.FullName : src.Author.Username)
+                : string.Empty))
+            .ForMember(dest => dest.AuthorUsername, opt => opt.MapFrom(src => src.Author != null ? src.Author.Username : string.Empty))
+            .ForMember(dest => dest.AuthorRole, opt => opt.MapFrom(src => src.Author != null ? src.Author.Role.ToString() : string.Empty))
+            .ForMember(dest => dest.WordCount, opt => opt.MapFrom(src => ArticleMappingExtensions.ComputeWordCount(src.MarkdownContent)))
+            .ForMember(dest => dest.HasMath, opt => opt.MapFrom(src => ArticleMappingExtensions.HasMathSyntax(src.MarkdownContent)))
+            .ForMember(dest => dest.HasDiagrams, opt => opt.MapFrom(src => ArticleMappingExtensions.HasMermaidSyntax(src.MarkdownContent)))
+            .ForMember(dest => dest.Tags, opt => opt.MapFrom(src => ArticleMappingExtensions.ParseTags(src.TagsJson)));
+
+        CreateMap<ArticleBlock, ArticleBlockDto>();
+
+        CreateMap<Article, ArticleDetailResponseDto>()
+            .IncludeBase<Article, ArticleResponseDto>()
             .ForMember(dest => dest.Blocks, opt => opt.MapFrom(src => src.Blocks != null
                 ? src.Blocks.OrderBy(b => b.SequenceOrder).ToList()
                 : new List<ArticleBlock>()));

@@ -131,7 +131,9 @@ export function ArticleEditorForm({ mode, articleId }: ArticleEditorFormProps) {
   }
 
   if (loadingInitial) {
-    return <div className="h-64 animate-pulse rounded-2xl border border-slate-200 bg-white" />;
+    return (
+      <div className="h-64 animate-pulse rounded-xl border border-[var(--border-hairline)] bg-[var(--bg-surface)]" />
+    );
   }
 
   const blockCount = parseMarkdownBlocks(markdownContent).length;
@@ -141,19 +143,19 @@ export function ArticleEditorForm({ mode, articleId }: ArticleEditorFormProps) {
       {isConflict409 ? (
         <div
           role="alert"
-          className="flex flex-col justify-between gap-3 rounded-2xl border border-amber-300 bg-amber-50 p-4 text-xs text-amber-900 sm:flex-row sm:items-center"
+          className="flex flex-col justify-between gap-3 rounded-xl border border-amber-300/70 bg-amber-50 p-4 text-xs text-amber-900 dark:border-amber-700/60 dark:bg-amber-950/40 dark:text-amber-200 sm:flex-row sm:items-center"
         >
           <div className="flex items-start gap-2.5">
-            <AlertTriangle className="mt-0.5 h-4 w-4 shrink-0 text-amber-700" />
+            <AlertTriangle className="mt-0.5 h-4 w-4 shrink-0 text-amber-700 dark:text-amber-300" />
             <div>
-              <p className="font-bold">Xung đột đồng thời (HTTP 409 Conflict)</p>
+              <p className="font-bold">Phát hiện xung đột phiên bản (409 Conflict)</p>
               <p className="mt-0.5">{errorMessage}</p>
             </div>
           </div>
           <button
             type="button"
             onClick={() => void loadData()}
-            className="inline-flex shrink-0 items-center gap-1.5 rounded-xl bg-amber-700 px-3.5 py-2 font-semibold text-white hover:bg-amber-800"
+            className="inline-flex shrink-0 items-center gap-1.5 rounded-lg bg-amber-700 px-3.5 py-2 font-semibold text-white hover:bg-amber-800"
           >
             <RefreshCw className="h-3.5 w-3.5" />
             Tải lại bản mới nhất
@@ -162,27 +164,27 @@ export function ArticleEditorForm({ mode, articleId }: ArticleEditorFormProps) {
       ) : errorMessage ? (
         <div
           role="alert"
-          className="rounded-2xl border border-rose-200 bg-rose-50 px-4 py-3 text-xs text-rose-700"
+          className="rounded-xl border border-rose-300/70 bg-rose-50 px-4 py-3 text-xs text-rose-700 dark:border-rose-800 dark:bg-rose-950/60 dark:text-rose-300"
         >
           {errorMessage}
         </div>
       ) : null}
 
       {savedSlug ? (
-        <div className="flex flex-wrap items-center justify-between gap-2 rounded-2xl border border-emerald-200 bg-emerald-50 px-4 py-3 text-xs text-emerald-800">
+        <div className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-emerald-300/70 bg-emerald-50 px-4 py-3 text-xs text-emerald-800 dark:border-emerald-800 dark:bg-emerald-950/60 dark:text-emerald-300">
           <span className="inline-flex items-center gap-1.5 font-semibold">
             <CheckCircle2 className="h-4 w-4" />
-            Đã lưu bài viết và đồng bộ ArticleBlocks + ConcurrencyToken mới.
+            Đã lưu thay đổi bài viết thành công.
           </span>
           <Link href={`/articles/${savedSlug}`} className="font-bold underline">
-            Xem bài viết SSR →
+            Xem bài viết →
           </Link>
         </div>
       ) : null}
 
-      <div className="grid gap-4 rounded-2xl border border-slate-200 bg-white p-5 sm:grid-cols-2 lg:grid-cols-4">
+      <div className="grid gap-4 rounded-xl border border-[var(--border-hairline)] bg-[var(--bg-surface)] p-5 sm:grid-cols-2 lg:grid-cols-4">
         <div className="sm:col-span-2">
-          <label htmlFor="art-title" className="mb-1.5 block text-xs font-semibold text-slate-700">
+          <label htmlFor="art-title" className="mb-1.5 block text-xs font-semibold text-[var(--text-primary)]">
             Tiêu đề bài viết
           </label>
           <input
@@ -193,20 +195,20 @@ export function ArticleEditorForm({ mode, articleId }: ArticleEditorFormProps) {
             maxLength={250}
             value={title}
             onChange={(e) => setTitle(e.target.value)}
-            className="w-full rounded-xl border border-slate-200 px-3.5 py-2 text-sm outline-none focus:border-indigo-500 focus:ring-2 focus:ring-indigo-100"
+            className="h-10 w-full rounded-lg border border-[var(--border-hairline)] bg-[var(--bg-canvas)] px-3.5 text-sm text-[var(--text-primary)] focus:border-[var(--accent-primary)] focus:outline-none"
           />
         </div>
 
         <div>
-          <label htmlFor="art-category" className="mb-1.5 block text-xs font-semibold text-slate-700">
-            Chuyên mục (Category)
+          <label htmlFor="art-category" className="mb-1.5 block text-xs font-semibold text-[var(--text-primary)]">
+            Chuyên mục
           </label>
           <select
             id="art-category"
             required
             value={categoryId}
             onChange={(e) => setCategoryId(e.target.value)}
-            className="w-full rounded-xl border border-slate-200 bg-white px-3 py-2 text-sm outline-none focus:border-indigo-500"
+            className="h-10 w-full rounded-lg border border-[var(--border-hairline)] bg-[var(--bg-canvas)] px-3 text-sm text-[var(--text-primary)] focus:border-[var(--accent-primary)] focus:outline-none"
           >
             {topics.map((topic) =>
               topic.aspects.map((aspect) => (
@@ -223,24 +225,24 @@ export function ArticleEditorForm({ mode, articleId }: ArticleEditorFormProps) {
         </div>
 
         <div>
-          <label htmlFor="art-status" className="mb-1.5 block text-xs font-semibold text-slate-700">
+          <label htmlFor="art-status" className="mb-1.5 block text-xs font-semibold text-[var(--text-primary)]">
             Trạng thái
           </label>
           <select
             id="art-status"
             value={status}
             onChange={(e) => setStatus(Number(e.target.value) as ArticleStatus)}
-            className="w-full rounded-xl border border-slate-200 bg-white px-3 py-2 text-sm outline-none focus:border-indigo-500"
+            className="h-10 w-full rounded-lg border border-[var(--border-hairline)] bg-[var(--bg-canvas)] px-3 text-sm text-[var(--text-primary)] focus:border-[var(--accent-primary)] focus:outline-none"
           >
-            <option value={ArticleStatus.Draft}>Draft (Bản nháp)</option>
-            <option value={ArticleStatus.Published}>Published (Công khai)</option>
-            <option value={ArticleStatus.Archived}>Archived (Lưu trữ)</option>
+            <option value={ArticleStatus.Draft}>Bản nháp (Draft)</option>
+            <option value={ArticleStatus.Published}>Công khai (Published)</option>
+            <option value={ArticleStatus.Archived}>Lưu trữ (Archived)</option>
           </select>
         </div>
 
         <div>
-          <label htmlFor="art-slug" className="mb-1.5 block text-xs font-semibold text-slate-700">
-            Slug SEO (tùy chọn)
+          <label htmlFor="art-slug" className="mb-1.5 block text-xs font-semibold text-[var(--text-primary)]">
+            Đường dẫn URL (tùy chọn)
           </label>
           <input
             id="art-slug"
@@ -248,13 +250,13 @@ export function ArticleEditorForm({ mode, articleId }: ArticleEditorFormProps) {
             value={slug}
             onChange={(e) => setSlug(e.target.value)}
             placeholder="tu-dong-tao-tu-tieu-de"
-            className="w-full rounded-xl border border-slate-200 px-3.5 py-2 font-mono text-xs outline-none focus:border-indigo-500"
+            className="h-10 w-full rounded-lg border border-[var(--border-hairline)] bg-[var(--bg-canvas)] px-3.5 font-mono text-xs text-[var(--text-primary)] placeholder:text-[var(--text-muted)] focus:border-[var(--accent-primary)] focus:outline-none"
           />
         </div>
 
         <div>
-          <label htmlFor="art-tags" className="mb-1.5 block text-xs font-semibold text-slate-700">
-            Tags (phân cách bởi dấu phẩy)
+          <label htmlFor="art-tags" className="mb-1.5 block text-xs font-semibold text-[var(--text-primary)]">
+            Thẻ từ khóa (phân cách dấu phẩy)
           </label>
           <input
             id="art-tags"
@@ -262,12 +264,12 @@ export function ArticleEditorForm({ mode, articleId }: ArticleEditorFormProps) {
             value={tagsInput}
             onChange={(e) => setTagsInput(e.target.value)}
             placeholder="dotnet8, architecture, nextjs"
-            className="w-full rounded-xl border border-slate-200 px-3.5 py-2 text-xs outline-none focus:border-indigo-500"
+            className="h-10 w-full rounded-lg border border-[var(--border-hairline)] bg-[var(--bg-canvas)] px-3.5 text-xs text-[var(--text-primary)] placeholder:text-[var(--text-muted)] focus:border-[var(--accent-primary)] focus:outline-none"
           />
         </div>
 
         <div className="sm:col-span-2">
-          <label htmlFor="art-summary" className="mb-1.5 block text-xs font-semibold text-slate-700">
+          <label htmlFor="art-summary" className="mb-1.5 block text-xs font-semibold text-[var(--text-primary)]">
             Tóm tắt ngắn
           </label>
           <input
@@ -276,22 +278,22 @@ export function ArticleEditorForm({ mode, articleId }: ArticleEditorFormProps) {
             maxLength={1000}
             value={summary}
             onChange={(e) => setSummary(e.target.value)}
-            placeholder="Mô tả ngắn phục vụ thẻ SEO & danh sách bài viết..."
-            className="w-full rounded-xl border border-slate-200 px-3.5 py-2 text-sm outline-none focus:border-indigo-500"
+            placeholder="Mô tả ngắn hiển thị ở trang danh sách bài viết..."
+            className="h-10 w-full rounded-lg border border-[var(--border-hairline)] bg-[var(--bg-canvas)] px-3.5 text-sm text-[var(--text-primary)] placeholder:text-[var(--text-muted)] focus:border-[var(--accent-primary)] focus:outline-none"
           />
         </div>
       </div>
 
       <TipTapMarkdownEditor value={markdownContent} onChange={setMarkdownContent} />
 
-      <div className="flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-slate-200 bg-white px-5 py-3.5">
-        <div className="flex flex-wrap items-center gap-3 text-xs text-slate-500">
+      <div className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-[var(--border-hairline)] bg-[var(--bg-surface)] px-5 py-3.5">
+        <div className="flex flex-wrap items-center gap-3 text-xs text-[var(--text-muted)]">
           <span>
-            Khối AST ước tính: <strong className="text-slate-800">{blockCount} blocks</strong>
+            Số khối nội dung: <strong className="text-[var(--text-primary)]">{blockCount}</strong>
           </span>
           {concurrencyToken ? (
-            <span className="rounded bg-slate-100 px-2 py-0.5 font-mono text-[11px]">
-              Token: {concurrencyToken.slice(0, 8)}
+            <span className="rounded bg-[var(--bg-subtle)] px-2 py-0.5 font-mono text-[11px]">
+              Phiên bản: {concurrencyToken.slice(0, 8)}
             </span>
           ) : null}
         </div>
@@ -300,18 +302,18 @@ export function ArticleEditorForm({ mode, articleId }: ArticleEditorFormProps) {
           {mode === "edit" && slug ? (
             <Link
               href={`/articles/${slug}`}
-              className="rounded-xl border border-slate-200 px-4 py-2 text-xs font-semibold text-slate-700 hover:bg-slate-50"
+              className="inline-flex min-h-10 items-center rounded-lg border border-[var(--border-hairline)] bg-[var(--bg-surface)] px-4 text-xs font-semibold text-[var(--text-primary)] hover:bg-[var(--bg-subtle)]"
             >
-              Xem trang đọc SSR
+              Xem trang đọc
             </Link>
           ) : null}
           <button
             type="submit"
             disabled={saving}
-            className="inline-flex items-center gap-2 rounded-xl bg-indigo-600 px-5 py-2.5 text-sm font-semibold text-white shadow-xs hover:bg-indigo-700 disabled:opacity-60"
+            className="inline-flex min-h-10 items-center gap-2 rounded-lg bg-[var(--accent-primary)] px-5 text-sm font-semibold text-[var(--accent-on-primary)] transition-colors hover:bg-[var(--accent-primary-hover)] disabled:opacity-60"
           >
             <Save className="h-4 w-4" />
-            {saving ? "Đang lưu..." : mode === "create" ? "Tạo bài viết" : "Lưu thay đổi"}
+            {saving ? "Đang lưu..." : mode === "create" ? "Xuất bản bài viết" : "Lưu thay đổi"}
           </button>
         </div>
       </div>

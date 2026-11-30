@@ -42,8 +42,16 @@ export interface ArticleResponseDto {
   categoryId: string;
   categoryTitle: string;
   categorySlug: string;
+  topicId?: string;
+  topicTitle?: string;
+  topicSlug?: string;
+  aspectId?: string;
+  aspectTitle?: string;
+  aspectSlug?: string;
   authorId: string;
   authorName: string;
+  authorUsername?: string;
+  authorRole?: string;
   title: string;
   slug: string;
   summary: string;
@@ -51,6 +59,9 @@ export interface ArticleResponseDto {
   statusName: string;
   viewCount: number;
   readingTimeMinutes: number;
+  wordCount?: number;
+  hasMath?: boolean;
+  hasDiagrams?: boolean;
   tags: string[];
   createdAt: string;
   updatedAt?: string | null;

@@ -1,7 +1,8 @@
 "use client";
 
+import type { PkmVaultRepository } from "@ecosystem/pkm-core";
 import * as Y from "yjs";
-import { pkmVault } from "@/lib/pkm-vault";
+import { getPkmVaultForUser } from "@/lib/pkm-vault";
 
 /**
  * Cầu nối Yjs CRDT kết hợp IndexedDB `crdt_yjs_updates` (Offline-First)
@@ -11,18 +12,21 @@ export class CollaborativeYjsSession {
   public readonly doc: Y.Doc;
   private readonly yText: Y.Text;
   private readonly noteId: string;
+  private readonly vault: PkmVaultRepository;
   private readonly onLocalBinaryUpdate: (update: Uint8Array) => void;
   private readonly onTextChanged: (nextText: string) => void;
   private disposed = false;
 
   constructor(options: {
     noteId: string;
+    userId?: string | null;
     onLocalBinaryUpdate: (update: Uint8Array) => void;
     onTextChanged: (nextText: string) => void;
   }) {
     this.doc = new Y.Doc();
     this.yText = this.doc.getText("markdown");
     this.noteId = options.noteId;
+    this.vault = getPkmVaultForUser(options.userId);
     this.onLocalBinaryUpdate = options.onLocalBinaryUpdate;
     this.onTextChanged = options.onTextChanged;
 
@@ -30,7 +34,7 @@ export class CollaborativeYjsSession {
       if (this.disposed) return;
 
       if (origin === "local") {
-        void pkmVault.appendCrdtUpdate(this.noteId, update).catch(() => {
+        void this.vault.appendCrdtUpdate(this.noteId, update).catch(() => {
           /* ignore IndexedDB unavailable */
         });
         this.onLocalBinaryUpdate(update);
@@ -46,28 +50,42 @@ export class CollaborativeYjsSession {
     return this.yText.toString();
   }
 
-  public async hydrate(serverBufferedUpdates: Uint8Array[], fallbackText: string): Promise<string> {
-    try {
-      const offlineUpdates = await pkmVault.getCrdtUpdates(this.noteId);
-      for (const rec of offlineUpdates) {
-        if (rec.updateBytes.length > 0) {
-          Y.applyUpdate(this.doc, rec.updateBytes, "hydrate");
+  /**
+   * Nạp trạng thái CRDT ban đầu từ bộ đệm phòng trên máy chủ hoặc khởi tạo một lần duy nhất
+   * từ phía Leader (tránh hai client cùng tự chèn fallback gây trùng lặp nội dung).
+   */
+  public async hydrate(
+    serverBufferedUpdates: Uint8Array[],
+    fallbackText: string,
+    canSeed = true
+  ): Promise<string> {
+    if (serverBufferedUpdates.length > 0) {
+      for (const remoteUpdate of serverBufferedUpdates) {
+        if (remoteUpdate.length > 0) {
+          Y.applyUpdate(this.doc, remoteUpdate, "hydrate");
         }
       }
-    } catch {
-      /* ignore IndexedDB unavailable */
-    }
-
-    for (const remoteUpdate of serverBufferedUpdates) {
-      if (remoteUpdate.length > 0) {
-        Y.applyUpdate(this.doc, remoteUpdate, "hydrate");
+    } else if (canSeed) {
+      try {
+        const offlineUpdates = await this.vault.getCrdtUpdates(this.noteId);
+        for (const rec of offlineUpdates) {
+          if (rec.updateBytes.length > 0) {
+            Y.applyUpdate(this.doc, rec.updateBytes, "hydrate");
+          }
+        }
+      } catch {
+        /* ignore IndexedDB unavailable */
       }
     }
 
-    if (this.yText.length === 0 && fallbackText) {
+    if (this.yText.length === 0 && fallbackText && canSeed) {
       this.doc.transact(() => {
         this.yText.insert(0, fallbackText);
       }, "seed");
+      const seededSnapshot = Y.encodeStateAsUpdate(this.doc);
+      if (seededSnapshot.length > 0) {
+        this.onLocalBinaryUpdate(seededSnapshot);
+      }
     }
 
     const current = this.yText.toString();

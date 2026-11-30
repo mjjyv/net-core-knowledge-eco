@@ -144,8 +144,16 @@ public class ArticleResponseDto
     public Guid CategoryId { get; set; }
     public string CategoryTitle { get; set; } = string.Empty;
     public string CategorySlug { get; set; } = string.Empty;
+    public Guid TopicId { get; set; }
+    public string TopicTitle { get; set; } = string.Empty;
+    public string TopicSlug { get; set; } = string.Empty;
+    public Guid AspectId { get; set; }
+    public string AspectTitle { get; set; } = string.Empty;
+    public string AspectSlug { get; set; } = string.Empty;
     public Guid AuthorId { get; set; }
     public string AuthorName { get; set; } = string.Empty;
+    public string AuthorUsername { get; set; } = string.Empty;
+    public string AuthorRole { get; set; } = string.Empty;
     public string Title { get; set; } = string.Empty;
     public string Slug { get; set; } = string.Empty;
     public string Summary { get; set; } = string.Empty;
@@ -153,6 +161,9 @@ public class ArticleResponseDto
     public string StatusName => Status.ToString();
     public int ViewCount { get; set; }
     public int ReadingTimeMinutes { get; set; }
+    public int WordCount { get; set; }
+    public bool HasMath { get; set; }
+    public bool HasDiagrams { get; set; }
     public List<string> Tags { get; set; } = new();
     public DateTime CreatedAt { get; set; }
     public DateTime? UpdatedAt { get; set; }
@@ -167,36 +178,6 @@ public class ArticleDetailResponseDto : ArticleResponseDto
     /// Nội dung toàn văn định dạng Markdown.
     /// </summary>
     public string MarkdownContent { get; set; } = string.Empty;
-
-    /// <summary>
-    /// Mã chủ đề lớn cấp 1 (Topic).
-    /// </summary>
-    public Guid TopicId { get; set; }
-
-    /// <summary>
-    /// Tiêu đề chủ đề lớn cấp 1.
-    /// </summary>
-    public string TopicTitle { get; set; } = string.Empty;
-
-    /// <summary>
-    /// Slug chủ đề lớn cấp 1.
-    /// </summary>
-    public string TopicSlug { get; set; } = string.Empty;
-
-    /// <summary>
-    /// Mã khía cạnh cấp 2 (Aspect).
-    /// </summary>
-    public Guid AspectId { get; set; }
-
-    /// <summary>
-    /// Tiêu đề khía cạnh cấp 2.
-    /// </summary>
-    public string AspectTitle { get; set; } = string.Empty;
-
-    /// <summary>
-    /// Slug khía cạnh cấp 2.
-    /// </summary>
-    public string AspectSlug { get; set; } = string.Empty;
 
     /// <summary>
     /// Chuỗi băm SHA-256 của nội dung Markdown phục vụ đối soát toàn vẹn (Phase 16).

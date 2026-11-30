@@ -25,35 +25,52 @@ async function fetchTaxonomy(): Promise<{ topics: TopicOverviewDto[]; error: str
 
 export default async function TaxonomyPage() {
   const { topics, error } = await fetchTaxonomy();
+  const totalCategories = topics.reduce(
+    (sum, t) => sum + t.aspects.reduce((aSum, a) => aSum + a.categories.length, 0),
+    0
+  );
 
   return (
-    <div className="mx-auto max-w-7xl space-y-6 px-4 py-10 sm:px-6 lg:px-8">
-      <div className="flex flex-col justify-between gap-4 border-b border-slate-200 pb-6 sm:flex-row sm:items-end">
-        <div>
-          <span className="inline-flex items-center gap-1.5 text-xs font-semibold uppercase tracking-wider text-indigo-600">
-            <FolderTree className="h-4 w-4" />
-            Knowledge Architecture · Phase 18 Core
-          </span>
-          <h1 className="mt-1 text-2xl font-extrabold text-slate-900 sm:text-3xl">
-            Cây Tri Thức Phân Tầng (Topic → Aspect → Category)
-          </h1>
-          <p className="mt-1.5 text-sm text-slate-600">
-            Cấu trúc tri thức được kết xuất từ máy chủ Next.js (SSR), chuẩn bị liên kết tới trình biên dịch bài viết AST ở Phase 19.
-          </p>
-        </div>
+    <div className="min-h-full">
+      <section className="border-b border-[var(--border-hairline)] bg-[var(--bg-surface)]">
+        <div className="mx-auto flex max-w-7xl flex-col justify-between gap-5 px-4 py-10 sm:flex-row sm:items-end sm:px-6 lg:px-8">
+          <div className="max-w-2xl">
+            <span className="inline-flex items-center gap-1.5 text-xs font-semibold uppercase tracking-wider text-[var(--accent-primary)]">
+              <FolderTree className="h-3.5 w-3.5" />
+              Cấu trúc phân tầng
+            </span>
+            <h1 className="mt-2 font-serif text-3xl font-bold tracking-tight text-[var(--text-primary)] sm:text-4xl">
+              Cây Tri Thức Phân Tầng
+            </h1>
+            <p className="mt-2 text-base leading-relaxed text-[var(--text-secondary)]">
+              Điều hướng hệ thống tri thức theo cấu trúc Chủ đề (Topic) → Khía cạnh (Aspect) → Chuyên mục (Category). Chọn chuyên mục bất kỳ để mở danh sách bài viết tương ứng.
+            </p>
+          </div>
 
-        <div className="rounded-xl border border-slate-200 bg-white px-4 py-2 text-xs text-slate-600">
-          Tổng chủ đề: <span className="font-bold text-slate-900">{topics.length}</span>
+          <div className="flex shrink-0 items-center gap-4 border-l border-[var(--border-hairline)] pl-4 text-sm">
+            <div>
+              <div className="font-mono text-lg font-bold text-[var(--text-primary)]">{topics.length}</div>
+              <div className="text-xs text-[var(--text-muted)]">Chủ đề</div>
+            </div>
+            <div>
+              <div className="font-mono text-lg font-bold text-[var(--accent-primary)]">
+                {totalCategories}
+              </div>
+              <div className="text-xs text-[var(--text-muted)]">Chuyên mục</div>
+            </div>
+          </div>
         </div>
-      </div>
+      </section>
 
-      {error ? (
-        <div className="rounded-2xl border border-amber-200 bg-amber-50 p-4 text-sm text-amber-800">
-          Không thể kết nối Backend API lúc SSR: <span className="font-mono text-xs">{error}</span>
-        </div>
-      ) : null}
+      <section className="mx-auto max-w-7xl space-y-6 px-4 py-8 sm:px-6 lg:px-8">
+        {error ? (
+          <div className="rounded-xl border border-amber-300/70 bg-amber-50 p-4 text-sm text-amber-800 dark:border-amber-700/60 dark:bg-amber-950/40 dark:text-amber-200">
+            Không thể tải dữ liệu Cây Tri Thức: <span className="font-mono text-xs">{error}</span>
+          </div>
+        ) : null}
 
-      <TaxonomyTreeGrid topics={topics} />
+        <TaxonomyTreeGrid topics={topics} />
+      </section>
     </div>
   );
 }

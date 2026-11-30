@@ -52,22 +52,26 @@ export default function RegisterPage() {
   }
 
   return (
-    <div className="mx-auto flex max-w-lg flex-col justify-center px-4 py-12 sm:px-6">
-      <div className="rounded-3xl border border-slate-200 bg-white p-8 shadow-xs">
+    <div className="mx-auto flex min-h-[75vh] max-w-lg flex-col justify-center px-4 py-12 sm:px-6">
+      <div className="rounded-xl border border-[var(--border-hairline)] bg-[var(--bg-surface)] p-8">
         <div className="mb-6 flex items-center gap-3">
-          <div className="flex h-11 w-11 items-center justify-center rounded-2xl bg-emerald-50 text-emerald-600">
+          <div className="flex h-11 w-11 items-center justify-center rounded-xl bg-[var(--accent-soft)] text-[var(--accent-primary)]">
             <UserPlus className="h-5 w-5" />
           </div>
           <div>
-            <h1 className="text-xl font-bold text-slate-900">Đăng ký tài khoản mới</h1>
-            <p className="text-xs text-slate-500">Khởi tạo tài khoản cộng đồng (Role Audience)</p>
+            <h1 className="font-serif text-2xl font-bold text-[var(--text-primary)]">
+              Đăng ký tài khoản mới
+            </h1>
+            <p className="text-xs text-[var(--text-secondary)]">
+              Khởi tạo tài khoản học viên để tham gia phòng học &amp; lưu trữ ghi chú
+            </p>
           </div>
         </div>
 
         {errorMessage ? (
           <div
             role="alert"
-            className="mb-5 space-y-1.5 rounded-xl border border-rose-200 bg-rose-50 p-3.5 text-xs text-rose-700"
+            className="mb-5 space-y-1.5 rounded-lg border border-rose-300/70 bg-rose-50 p-3.5 text-xs text-rose-700 dark:border-rose-800 dark:bg-rose-950/60 dark:text-rose-300"
           >
             <div className="flex items-start gap-2 font-semibold">
               <AlertCircle className="mt-0.5 h-4 w-4 shrink-0" />
@@ -84,8 +88,8 @@ export default function RegisterPage() {
         <form onSubmit={handleSubmit} className="space-y-4">
           <div className="grid gap-4 sm:grid-cols-2">
             <div>
-              <label htmlFor="reg-username" className="mb-1.5 block text-xs font-semibold text-slate-700">
-                Username (3-20 ký tự)
+              <label htmlFor="reg-username" className="mb-1.5 block text-xs font-semibold text-[var(--text-primary)]">
+                Tên đăng nhập (3-20 ký tự)
               </label>
               <input
                 id="reg-username"
@@ -96,12 +100,12 @@ export default function RegisterPage() {
                 value={username}
                 onChange={(e) => setUsername(e.target.value)}
                 placeholder="nguyen_van_a"
-                className="w-full rounded-xl border border-slate-200 px-3.5 py-2.5 text-sm outline-none focus:border-indigo-500 focus:ring-2 focus:ring-indigo-100"
+                className="h-11 w-full rounded-lg border border-[var(--border-hairline)] bg-[var(--bg-canvas)] px-3.5 text-sm text-[var(--text-primary)] placeholder:text-[var(--text-muted)] focus:border-[var(--accent-primary)] focus:outline-none"
               />
             </div>
 
             <div>
-              <label htmlFor="reg-age" className="mb-1.5 block text-xs font-semibold text-slate-700">
+              <label htmlFor="reg-age" className="mb-1.5 block text-xs font-semibold text-[var(--text-primary)]">
                 Tuổi (18-60)
               </label>
               <input
@@ -112,14 +116,14 @@ export default function RegisterPage() {
                 max={60}
                 value={age}
                 onChange={(e) => setAge(e.target.value)}
-                className="w-full rounded-xl border border-slate-200 px-3.5 py-2.5 text-sm outline-none focus:border-indigo-500 focus:ring-2 focus:ring-indigo-100"
+                className="h-11 w-full rounded-lg border border-[var(--border-hairline)] bg-[var(--bg-canvas)] px-3.5 text-sm text-[var(--text-primary)] focus:border-[var(--accent-primary)] focus:outline-none"
               />
             </div>
           </div>
 
           <div className="grid gap-4 sm:grid-cols-2">
             <div>
-              <label htmlFor="reg-email" className="mb-1.5 block text-xs font-semibold text-slate-700">
+              <label htmlFor="reg-email" className="mb-1.5 block text-xs font-semibold text-[var(--text-primary)]">
                 Email
               </label>
               <input
@@ -129,12 +133,12 @@ export default function RegisterPage() {
                 value={email}
                 onChange={(e) => setEmail(e.target.value)}
                 placeholder="member@ecosystem.vn"
-                className="w-full rounded-xl border border-slate-200 px-3.5 py-2.5 text-sm outline-none focus:border-indigo-500 focus:ring-2 focus:ring-indigo-100"
+                className="h-11 w-full rounded-lg border border-[var(--border-hairline)] bg-[var(--bg-canvas)] px-3.5 text-sm text-[var(--text-primary)] placeholder:text-[var(--text-muted)] focus:border-[var(--accent-primary)] focus:outline-none"
               />
             </div>
 
             <div>
-              <label htmlFor="reg-phone" className="mb-1.5 block text-xs font-semibold text-slate-700">
+              <label htmlFor="reg-phone" className="mb-1.5 block text-xs font-semibold text-[var(--text-primary)]">
                 Số điện thoại (tùy chọn)
               </label>
               <input
@@ -143,14 +147,14 @@ export default function RegisterPage() {
                 value={phoneNumber}
                 onChange={(e) => setPhoneNumber(e.target.value)}
                 placeholder="0901234567"
-                className="w-full rounded-xl border border-slate-200 px-3.5 py-2.5 text-sm outline-none focus:border-indigo-500 focus:ring-2 focus:ring-indigo-100"
+                className="h-11 w-full rounded-lg border border-[var(--border-hairline)] bg-[var(--bg-canvas)] px-3.5 text-sm text-[var(--text-primary)] placeholder:text-[var(--text-muted)] focus:border-[var(--accent-primary)] focus:outline-none"
               />
             </div>
           </div>
 
           <div className="grid gap-4 sm:grid-cols-2">
             <div>
-              <label htmlFor="reg-password" className="mb-1.5 block text-xs font-semibold text-slate-700">
+              <label htmlFor="reg-password" className="mb-1.5 block text-xs font-semibold text-[var(--text-primary)]">
                 Mật khẩu (hoa, thường, số)
               </label>
               <input
@@ -161,12 +165,12 @@ export default function RegisterPage() {
                 value={password}
                 onChange={(e) => setPassword(e.target.value)}
                 placeholder="Member@123"
-                className="w-full rounded-xl border border-slate-200 px-3.5 py-2.5 text-sm outline-none focus:border-indigo-500 focus:ring-2 focus:ring-indigo-100"
+                className="h-11 w-full rounded-lg border border-[var(--border-hairline)] bg-[var(--bg-canvas)] px-3.5 text-sm text-[var(--text-primary)] placeholder:text-[var(--text-muted)] focus:border-[var(--accent-primary)] focus:outline-none"
               />
             </div>
 
             <div>
-              <label htmlFor="reg-confirm" className="mb-1.5 block text-xs font-semibold text-slate-700">
+              <label htmlFor="reg-confirm" className="mb-1.5 block text-xs font-semibold text-[var(--text-primary)]">
                 Xác nhận mật khẩu
               </label>
               <input
@@ -177,7 +181,7 @@ export default function RegisterPage() {
                 value={confirmPassword}
                 onChange={(e) => setConfirmPassword(e.target.value)}
                 placeholder="Member@123"
-                className="w-full rounded-xl border border-slate-200 px-3.5 py-2.5 text-sm outline-none focus:border-indigo-500 focus:ring-2 focus:ring-indigo-100"
+                className="h-11 w-full rounded-lg border border-[var(--border-hairline)] bg-[var(--bg-canvas)] px-3.5 text-sm text-[var(--text-primary)] placeholder:text-[var(--text-muted)] focus:border-[var(--accent-primary)] focus:outline-none"
               />
             </div>
           </div>
@@ -185,16 +189,16 @@ export default function RegisterPage() {
           <button
             type="submit"
             disabled={submitting}
-            className="inline-flex w-full items-center justify-center gap-2 rounded-xl bg-emerald-600 px-4 py-2.5 text-sm font-semibold text-white shadow-sm transition-colors hover:bg-emerald-700 disabled:cursor-not-allowed disabled:opacity-60"
+            className="inline-flex h-11 w-full items-center justify-center gap-2 rounded-lg bg-[var(--accent-primary)] px-4 text-sm font-semibold text-[var(--accent-on-primary)] transition-colors hover:bg-[var(--accent-primary-hover)] disabled:cursor-not-allowed disabled:opacity-60"
           >
             <UserPlus className="h-4 w-4" />
-            {submitting ? "Đang khởi tạo tài khoản..." : "Đăng ký & Cấp JWT"}
+            {submitting ? "Đang khởi tạo tài khoản..." : "Đăng ký tài khoản"}
           </button>
         </form>
 
-        <p className="mt-6 text-center text-xs text-slate-500">
+        <p className="mt-6 text-center text-xs text-[var(--text-secondary)]">
           Đã có tài khoản?{" "}
-          <Link href="/login" className="font-semibold text-indigo-600 hover:text-indigo-700">
+          <Link href="/login" className="font-semibold text-[var(--accent-primary)] hover:underline">
             Đăng nhập tại đây
           </Link>
         </p>

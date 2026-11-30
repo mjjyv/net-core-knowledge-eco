@@ -72,6 +72,8 @@ public class ArticleRepository : GenericRepository<Article>, IArticleRepository
         var query = _dbSet
             .AsNoTracking()
             .Include(a => a.Category)
+                .ThenInclude(c => c.Aspect)
+                    .ThenInclude(asp => asp.Topic)
             .Include(a => a.Author)
             .AsQueryable();
 

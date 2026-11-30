@@ -1,5 +1,5 @@
 import { EcosystemApiClient, type ClientAuthSession } from "@ecosystem/contracts";
-import { getPublicApiBaseUrl } from "./api-config";
+import { getClientApiBaseUrl } from "./api-config";
 
 let inMemoryAccessToken: string | null = null;
 let sessionListener: ((session: ClientAuthSession | null) => void) | null = null;
@@ -68,7 +68,7 @@ export async function refreshBffSessionSingleFlight(): Promise<ClientAuthSession
 }
 
 export const webApiClient = new EcosystemApiClient({
-  baseUrl: getPublicApiBaseUrl(),
+  baseUrl: getClientApiBaseUrl(),
   getAccessToken: () => inMemoryAccessToken,
   onRefreshToken: async () => {
     const refreshed = await refreshBffSessionSingleFlight();

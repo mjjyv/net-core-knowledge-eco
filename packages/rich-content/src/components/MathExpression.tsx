@@ -19,11 +19,16 @@ export function MathExpression({ expression, displayMode = false }: MathExpressi
   if (displayMode) {
     return (
       <div
-        className="my-4 overflow-x-auto rounded-2xl border border-slate-200 bg-slate-50/70 px-5 py-4 text-center"
+        className="my-5 overflow-x-auto rounded-xl border border-[var(--border-hairline)] bg-[var(--bg-subtle)]/75 px-5 py-4 text-center text-[var(--text-primary)]"
         dangerouslySetInnerHTML={{ __html: html }}
       />
     );
   }
 
-  return <span className="inline-block align-middle" dangerouslySetInnerHTML={{ __html: html }} />;
+  return (
+    <span
+      className="inline-block align-middle text-[var(--text-primary)]"
+      dangerouslySetInnerHTML={{ __html: html }}
+    />
+  );
 }

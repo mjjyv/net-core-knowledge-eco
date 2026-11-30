@@ -3,7 +3,7 @@ import { sanitizeUrl } from "../parser";
 import { MathExpression } from "./MathExpression";
 
 const INLINE_TOKEN_RE =
-  /(`[^`\n]+`|\$[^$\n]+\$|!\[[^\]]*\]\([^)\n]+\)|\[[^\]]+\]\([^)\n]+\)|\*\*[^*\n]+\*\*|\*[^*\n]+\*)/;
+  /(`[^`\n]+`|\$[^$\n]+\$|!\[[^\]]*\]\((?:\([^)\n]*\)|[^()\n])+\)|\[[^\]]+\]\((?:\([^)\n]*\)|[^()\n])+\)|\*\*[^*\n]+\*\*|\*[^*\n]+\*)/;
 
 export interface InlineMarkdownProps {
   text: string;
@@ -41,7 +41,7 @@ export function InlineMarkdown({ text, apiBaseUrl }: InlineMarkdownProps) {
       nodes.push(
         <code
           key={key}
-          className="rounded-md bg-slate-100 px-1.5 py-0.5 font-mono text-[0.85em] text-indigo-700"
+          className="rounded-md border border-[var(--border-hairline)] bg-[var(--bg-subtle)] px-1.5 py-0.5 font-mono text-[0.84em] text-[var(--accent-primary)]"
         >
           {token.slice(1, -1)}
         </code>
@@ -49,7 +49,7 @@ export function InlineMarkdown({ text, apiBaseUrl }: InlineMarkdownProps) {
     } else if (token.startsWith("$") && token.endsWith("$")) {
       nodes.push(<MathExpression key={key} expression={token.slice(1, -1)} displayMode={false} />);
     } else if (token.startsWith("![")) {
-      const inner = /^!\[([^\]]*)\]\(([^)\s]+)(?:\s+"[^"]*")?\)$/.exec(token);
+      const inner = /^!\[([^\]]*)\]\(((?:\([^)\n]*\)|[^()\n])+?)(?:\s+"[^"]*")?\)$/.exec(token);
       const alt = inner?.[1] ?? "";
       const rawUrl = inner?.[2] ?? "";
       const safeSrc = sanitizeUrl(rawUrl, apiBaseUrl);
@@ -61,14 +61,14 @@ export function InlineMarkdown({ text, apiBaseUrl }: InlineMarkdownProps) {
             src={safeSrc}
             alt={alt}
             loading="lazy"
-            className="my-2 inline-block max-h-96 rounded-xl border border-slate-200"
+            className="my-2 inline-block max-h-96 rounded-xl border border-[var(--border-hairline)]"
           />
         );
       } else {
         nodes.push(alt || token);
       }
     } else if (token.startsWith("[")) {
-      const inner = /^\[([^\]]+)\]\(([^)\s]+)(?:\s+"[^"]*")?\)$/.exec(token);
+      const inner = /^\[([^\]]+)\]\(((?:\([^)\n]*\)|[^()\n])+?)(?:\s+"[^"]*")?\)$/.exec(token);
       const label = inner?.[1] ?? token;
       const rawUrl = inner?.[2] ?? "";
       const safeHref = sanitizeUrl(rawUrl, apiBaseUrl);
@@ -81,27 +81,32 @@ export function InlineMarkdown({ text, apiBaseUrl }: InlineMarkdownProps) {
             href={safeHref}
             target={isExternal ? "_blank" : undefined}
             rel={isExternal ? "noopener noreferrer nofollow" : undefined}
-            className="font-medium text-indigo-600 underline decoration-indigo-300 underline-offset-2 hover:text-indigo-800"
+            className="font-medium text-[var(--accent-primary)] underline decoration-[var(--accent-primary)]/40 underline-offset-3 hover:text-[var(--accent-primary-hover)]"
           >
             {label}
           </a>
         );
       } else {
         nodes.push(
-          <span key={key} className="rounded bg-rose-50 px-1 text-rose-700" title="URL bị chặn vì bảo mật">
-            {label}
+          <span
+            key={key}
+            className="inline-flex items-center gap-1 rounded-md border border-rose-300/70 bg-rose-50 px-1.5 py-0.5 text-[0.9em] text-rose-700 dark:border-rose-800 dark:bg-rose-950/60 dark:text-rose-300"
+            title="URL bị chặn vì lý do bảo mật"
+          >
+            <span className="line-through opacity-80">{label}</span>
+            <span className="text-[11px] font-semibold">[đã chặn]</span>
           </span>
         );
       }
     } else if (token.startsWith("**") && token.endsWith("**")) {
       nodes.push(
-        <strong key={key} className="font-semibold text-slate-900">
+        <strong key={key} className="font-semibold text-[var(--text-primary)]">
           {token.slice(2, -2)}
         </strong>
       );
     } else if (token.startsWith("*") && token.endsWith("*")) {
       nodes.push(
-        <em key={key} className="italic text-slate-800">
+        <em key={key} className="italic text-[var(--text-primary)]/90">
           {token.slice(1, -1)}
         </em>
       );

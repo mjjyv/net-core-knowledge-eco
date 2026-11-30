@@ -104,4 +104,131 @@ test.describe("The Ecosystem Web-Only MVP E2E & Security Suite (Phase 23)", () =
     await spotlightBtn.click();
     await expect(page.getByText("Spotlight Active")).toBeVisible();
   });
+
+  test("6. UI/UX Dark Mode toggle persistence, Single H1, and Responsive Zero-Overflow", async ({ page }) => {
+    await page.setViewportSize({ width: 1280, height: 800 });
+    for (const route of ["/", "/taxonomy", "/articles", "/workspace", "/playground", "/login"]) {
+      await page.goto(route);
+      const h1Count = await page.locator("h1").count();
+      expect(h1Count, `Route ${route} should have at most 1 <h1>`).toBeLessThanOrEqual(1);
+      const overflow = await page.evaluate(
+        () => document.documentElement.scrollWidth > window.innerWidth
+      );
+      expect(overflow, `Route ${route} has horizontal overflow on desktop`).toBe(false);
+    }
+
+    // Verify XSS blocked pill does not leak stray closing paren
+    await page.goto("/playground");
+    await expect(page.getByText("[đã chặn]")).toBeVisible();
+    expect(await page.locator('[data-block-id]').filter({ hasText: "Bấm thử XSS )" }).count()).toBe(0);
+
+    // Toggle Dark Mode and verify persistence across reload
+    await page.getByTestId("theme-toggle").click();
+    await expect(page.locator("html")).toHaveClass(/dark/);
+    await page.reload();
+    await expect(page.locator("html")).toHaveClass(/dark/);
+
+    // Verify Mobile 390x844 has zero overflow & functional Mobile Navigation Drawer
+    await page.setViewportSize({ width: 390, height: 844 });
+    for (const route of ["/", "/articles", "/workspace"]) {
+      await page.goto(route);
+      const overflowMobile = await page.evaluate(
+        () => document.documentElement.scrollWidth > window.innerWidth
+      );
+      expect(overflowMobile, `Route ${route} has horizontal overflow on mobile`).toBe(false);
+    }
+
+    await page.goto("/");
+    await page.getByTestId("mobile-menu-button").click();
+    await expect(page.getByTestId("mobile-nav-drawer")).toBeVisible();
+    await page.keyboard.press("Escape");
+    await expect(page.getByTestId("mobile-nav-drawer")).toHaveCount(0);
+
+    // Verify 1280x800 authenticated navbar has zero horizontal overlap between nav links and right controls
+    await page.setViewportSize({ width: 1280, height: 800 });
+    await page.goto("/login");
+    await page.fill("#username", "presenter_demo");
+    await page.fill("#password", "Presenter@123456");
+    await page.getByRole("button", { name: "Đăng nhập" }).click();
+    await expect(page).toHaveURL(/\/account/);
+    await page.goto("/studio");
+
+    const navBox = await page.locator('header nav[aria-label="Điều hướng chính"]').boundingBox();
+    const themeBtnBox = await page.getByTestId("theme-toggle").boundingBox();
+    expect(navBox).not.toBeNull();
+    expect(themeBtnBox).not.toBeNull();
+    expect(navBox!.x + navBox!.width).toBeLessThanOrEqual(themeBtnBox!.x);
+  });
+
+  test("7. Classroom Leave confirmation, HandRaise undo & CRDT permission guard", async ({ page }) => {
+    // 1. Login as Audience (user_demo) -> check CRDT readOnly lock & HandRaise toggle/undo
+    await page.goto("/login");
+    await page.fill("#username", "user_demo");
+    await page.fill("#password", "User@123456");
+    await page.getByRole("button", { name: "Đăng nhập" }).click();
+    await expect(page).toHaveURL(/\/account/);
+
+    await page.goto("/classroom/NET801");
+    await expect(page.getByText("SignalR MessagePack Online")).toBeVisible({ timeout: 15_000 });
+
+    const raiseBtn = page.getByRole("button", { name: /Giơ tay phát biểu/i });
+    await expect(raiseBtn).toBeVisible();
+    await raiseBtn.click();
+    await expect(page.getByRole("button", { name: /Hạ tay \(Hoàn tác\)/i })).toBeVisible();
+    await page.getByRole("button", { name: /Hạ tay \(Hoàn tác\)/i }).click();
+    await expect(page.getByRole("button", { name: /Giơ tay phát biểu/i })).toBeVisible();
+
+    // Check CRDT tab is locked readOnly for unauthorized Audience
+    await page.getByRole("button", { name: "Đồng biên tập" }).click();
+    await expect(page.getByText(/Chế độ chỉ xem/i)).toBeVisible();
+    const crdtArea = page.locator("textarea").first();
+    await expect(crdtArea).toHaveAttribute("readonly", "");
+
+    // Verify Leave Room confirmation dialog interrupts active CRDT tab cleanly
+    await page.getByTestId("leave-classroom-button").click();
+    await expect(page.getByRole("dialog")).toBeVisible();
+    await page.getByRole("button", { name: "Thoát ngay" }).click();
+    await expect(page).toHaveURL(/\/classroom$/);
+  });
+
+  test("8. Workspace per-user isolation, instant note switch, resizer, TipTap, No-YouTube Studio & Article Metadata", async ({ page }) => {
+    // 1. Create guest-only note on /workspace
+    await page.goto("/workspace");
+    await expect(page.getByText("Kho khách (trình duyệt)")).toBeVisible();
+    await page.getByRole("button", { name: "Ghi chú mới" }).click();
+    await page.getByPlaceholder("Tiêu đề ghi chú...").fill("Guest Isolated Note");
+    await page.waitForTimeout(500);
+
+    // Instant 1-click note switch between notes
+    await page.getByText("Kiến trúc Local-First").first().click();
+    await expect(page.getByPlaceholder("Tiêu đề ghi chú...")).toHaveValue("Kiến trúc Local-First");
+
+    // Check full-width toggle & sidebar resizer & TipTap WYSIWYG toolbar
+    await expect(page.getByTestId("workspace-sidebar-resizer")).toBeVisible();
+    await expect(page.getByTestId("workspace-width-toggle")).toBeVisible();
+    await expect(page.getByRole("button", { name: "Trực quan" })).toBeVisible();
+
+    // 2. Log in as presenter_demo -> verify separate workspace DB does NOT contain guest note
+    await page.goto("/login");
+    await page.fill("#username", "presenter_demo");
+    await page.fill("#password", "Presenter@123456");
+    await page.getByRole("button", { name: "Đăng nhập" }).click();
+    await expect(page).toHaveURL(/\/account/);
+
+    await page.goto("/workspace");
+    await expect(page.getByText("Kho riêng: presenter_demo")).toBeVisible();
+    await expect(page.getByText("Guest Isolated Note")).toHaveCount(0);
+
+    // 3. Verify Studio removed "Nạp từ YouTube"
+    await page.goto("/studio");
+    await expect(page.getByText("Nạp từ YouTube")).toHaveCount(0);
+
+    // 4. Verify Articles Feed & Detail Metadata
+    await page.goto("/articles");
+    await expect(page.getByText(/từ$/i).first()).toBeVisible();
+    await page.getByRole("link", { name: /Kiến Trúc SignalR Hub Cho Lớp Học Tương Tác/i }).click();
+    await expect(page.getByTestId("share-article-button")).toBeVisible();
+    await expect(page.getByText(/Xuất bản/i).first()).toBeVisible();
+    await expect(page.getByText(/Biên soạn bởi/i)).toBeVisible();
+  });
 });

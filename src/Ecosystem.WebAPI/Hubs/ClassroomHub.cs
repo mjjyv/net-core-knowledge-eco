@@ -216,6 +216,34 @@ public class ClassroomHub : Hub
         await Clients.Group(GetRoomGroup(participant.RoomCode)).SendAsync("ReceiveHandRaise", notification);
     }
 
+    /// <summary>
+    /// Học viên hoàn tác / hạ tay yêu cầu phát biểu hiện tại trong phòng học.
+    /// </summary>
+    public async Task CancelHandRaise(string? roomCode = null)
+    {
+        var participant = _presenceTracker.GetParticipant(Context.ConnectionId);
+        var effectiveRoom = string.IsNullOrWhiteSpace(roomCode)
+            ? participant?.RoomCode
+            : roomCode.Trim();
+
+        if (string.IsNullOrWhiteSpace(effectiveRoom))
+        {
+            return;
+        }
+
+        var (verifiedUserId, username, role) = HubIdentityHelper.ExtractIdentity(Context);
+        var notification = new HandRaiseNotificationDto
+        {
+            RoomCode = effectiveRoom,
+            UserId = verifiedUserId,
+            Username = username,
+            Role = role,
+            RaisedAtUtc = DateTime.UtcNow
+        };
+
+        await Clients.Group(GetRoomGroup(effectiveRoom)).SendAsync("HandRaiseCancelled", notification);
+    }
+
     public override async Task OnDisconnectedAsync(Exception? exception)
     {
         var left = _presenceTracker.LeaveByConnection(Context.ConnectionId);

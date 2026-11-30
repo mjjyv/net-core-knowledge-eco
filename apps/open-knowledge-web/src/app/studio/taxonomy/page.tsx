@@ -51,7 +51,7 @@ export default function StudioTaxonomyAdminPage() {
       await refreshTree();
     } catch (err) {
       setErrorMessage(
-        err instanceof EcosystemApiError ? err.message : "Thao tác quản trị Taxonomy thất bại."
+        err instanceof EcosystemApiError ? err.message : "Thao tác quản trị Cây Tri Thức thất bại."
       );
     } finally {
       setBusy(false);
@@ -94,31 +94,30 @@ export default function StudioTaxonomyAdminPage() {
 
   return (
     <StudioShell
-      title="Quản Trị Cây Tri Thức 3 Tầng (Host)"
-      subtitle="Tạo và quản lý Chủ đề (Topic), Khía cạnh (Aspect) và Chuyên mục (Category)."
+      title="Quản Trị Cây Tri Thức"
+      subtitle="Tạo và sắp xếp Chủ đề (Topic), Khía cạnh (Aspect) và Chuyên mục (Category)."
     >
       {!isHost ? (
-        <div className="rounded-2xl border border-amber-200 bg-amber-50 p-6 text-center text-sm text-amber-800">
+        <div className="rounded-xl border border-amber-300/70 bg-amber-50 p-6 text-center text-sm text-amber-800 dark:border-amber-700/60 dark:bg-amber-950/40 dark:text-amber-200">
           <ShieldAlert className="mx-auto mb-2 h-7 w-7" />
-          Chức năng quản trị Taxonomy chỉ dành cho vai trò <strong>Host</strong>.
+          Chức năng quản trị Cây Tri Thức chỉ dành cho vai trò <strong>Host</strong>.
         </div>
       ) : (
         <div className="space-y-6">
           {errorMessage ? (
-            <div className="rounded-2xl border border-rose-200 bg-rose-50 px-4 py-3 text-xs text-rose-700">
+            <div className="rounded-xl border border-rose-300/70 bg-rose-50 px-4 py-3 text-xs text-rose-700 dark:border-rose-800 dark:bg-rose-950/60 dark:text-rose-300">
               {errorMessage}
             </div>
           ) : null}
 
           <div className="grid gap-4 md:grid-cols-3">
-            {/* Create Topic */}
             <form
               onSubmit={handleCreateTopic}
-              className="space-y-3 rounded-2xl border border-slate-200 bg-white p-5"
+              className="space-y-3 rounded-xl border border-[var(--border-hairline)] bg-[var(--bg-surface)] p-5"
             >
-              <h2 className="flex items-center gap-1.5 text-sm font-bold text-slate-900">
-                <FolderPlus className="h-4 w-4 text-indigo-600" />
-                1. Thêm Chủ đề (Topic)
+              <h2 className="flex items-center gap-1.5 font-serif text-base font-bold text-[var(--text-primary)]">
+                <FolderPlus className="h-4 w-4 text-[var(--accent-primary)]" />
+                1. Thêm Chủ đề
               </h2>
               <input
                 type="text"
@@ -126,38 +125,37 @@ export default function StudioTaxonomyAdminPage() {
                 minLength={3}
                 value={topicTitle}
                 onChange={(e) => setTopicTitle(e.target.value)}
-                placeholder="Tên Topic mới..."
-                className="w-full rounded-xl border border-slate-200 px-3 py-2 text-xs outline-none focus:border-indigo-500"
+                placeholder="Tên Chủ đề mới..."
+                className="h-10 w-full rounded-lg border border-[var(--border-hairline)] bg-[var(--bg-canvas)] px-3 text-xs text-[var(--text-primary)] focus:border-[var(--accent-primary)] focus:outline-none"
               />
               <input
                 type="text"
                 value={topicDesc}
                 onChange={(e) => setTopicDesc(e.target.value)}
                 placeholder="Mô tả ngắn (tùy chọn)..."
-                className="w-full rounded-xl border border-slate-200 px-3 py-2 text-xs outline-none focus:border-indigo-500"
+                className="h-10 w-full rounded-lg border border-[var(--border-hairline)] bg-[var(--bg-canvas)] px-3 text-xs text-[var(--text-primary)] focus:border-[var(--accent-primary)] focus:outline-none"
               />
               <button
                 type="submit"
                 disabled={busy}
-                className="w-full rounded-xl bg-indigo-600 py-2 text-xs font-semibold text-white hover:bg-indigo-700 disabled:opacity-60"
+                className="h-10 w-full rounded-lg bg-[var(--accent-primary)] text-xs font-semibold text-[var(--accent-on-primary)] hover:bg-[var(--accent-primary-hover)] disabled:opacity-60"
               >
-                Tạo Topic
+                Tạo Chủ đề
               </button>
             </form>
 
-            {/* Create Aspect */}
             <form
               onSubmit={handleCreateAspect}
-              className="space-y-3 rounded-2xl border border-slate-200 bg-white p-5"
+              className="space-y-3 rounded-xl border border-[var(--border-hairline)] bg-[var(--bg-surface)] p-5"
             >
-              <h2 className="flex items-center gap-1.5 text-sm font-bold text-slate-900">
-                <FolderPlus className="h-4 w-4 text-emerald-600" />
-                2. Thêm Khía cạnh (Aspect)
+              <h2 className="flex items-center gap-1.5 font-serif text-base font-bold text-[var(--text-primary)]">
+                <FolderPlus className="h-4 w-4 text-[var(--accent-primary)]" />
+                2. Thêm Khía cạnh
               </h2>
               <select
                 value={selectedTopicId}
                 onChange={(e) => setSelectedTopicId(e.target.value)}
-                className="w-full rounded-xl border border-slate-200 bg-white px-3 py-2 text-xs outline-none focus:border-indigo-500"
+                className="h-10 w-full rounded-lg border border-[var(--border-hairline)] bg-[var(--bg-canvas)] px-3 text-xs text-[var(--text-primary)] focus:border-[var(--accent-primary)] focus:outline-none"
               >
                 {topics.map((t) => (
                   <option key={t.id} value={t.id}>
@@ -171,31 +169,30 @@ export default function StudioTaxonomyAdminPage() {
                 minLength={3}
                 value={aspectTitle}
                 onChange={(e) => setAspectTitle(e.target.value)}
-                placeholder="Tên Aspect mới..."
-                className="w-full rounded-xl border border-slate-200 px-3 py-2 text-xs outline-none focus:border-indigo-500"
+                placeholder="Tên Khía cạnh mới..."
+                className="h-10 w-full rounded-lg border border-[var(--border-hairline)] bg-[var(--bg-canvas)] px-3 text-xs text-[var(--text-primary)] focus:border-[var(--accent-primary)] focus:outline-none"
               />
               <button
                 type="submit"
                 disabled={busy || !selectedTopicId}
-                className="w-full rounded-xl bg-emerald-600 py-2 text-xs font-semibold text-white hover:bg-emerald-700 disabled:opacity-60"
+                className="h-10 w-full rounded-lg border border-[var(--border-hairline)] bg-[var(--bg-subtle)] text-xs font-semibold text-[var(--text-primary)] hover:border-[var(--accent-primary)] disabled:opacity-60"
               >
-                Tạo Aspect
+                Tạo Khía cạnh
               </button>
             </form>
 
-            {/* Create Category */}
             <form
               onSubmit={handleCreateCategory}
-              className="space-y-3 rounded-2xl border border-slate-200 bg-white p-5"
+              className="space-y-3 rounded-xl border border-[var(--border-hairline)] bg-[var(--bg-surface)] p-5"
             >
-              <h2 className="flex items-center gap-1.5 text-sm font-bold text-slate-900">
-                <FolderPlus className="h-4 w-4 text-amber-600" />
-                3. Thêm Chuyên mục (Category)
+              <h2 className="flex items-center gap-1.5 font-serif text-base font-bold text-[var(--text-primary)]">
+                <FolderPlus className="h-4 w-4 text-[var(--accent-primary)]" />
+                3. Thêm Chuyên mục
               </h2>
               <select
                 value={selectedAspectId}
                 onChange={(e) => setSelectedAspectId(e.target.value)}
-                className="w-full rounded-xl border border-slate-200 bg-white px-3 py-2 text-xs outline-none focus:border-indigo-500"
+                className="h-10 w-full rounded-lg border border-[var(--border-hairline)] bg-[var(--bg-canvas)] px-3 text-xs text-[var(--text-primary)] focus:border-[var(--accent-primary)] focus:outline-none"
               >
                 {topics.map((t) =>
                   t.aspects.map((a) => (
@@ -211,27 +208,33 @@ export default function StudioTaxonomyAdminPage() {
                 minLength={3}
                 value={categoryTitle}
                 onChange={(e) => setCategoryTitle(e.target.value)}
-                placeholder="Tên Category mới..."
-                className="w-full rounded-xl border border-slate-200 px-3 py-2 text-xs outline-none focus:border-indigo-500"
+                placeholder="Tên Chuyên mục mới..."
+                className="h-10 w-full rounded-lg border border-[var(--border-hairline)] bg-[var(--bg-canvas)] px-3 text-xs text-[var(--text-primary)] focus:border-[var(--accent-primary)] focus:outline-none"
               />
               <button
                 type="submit"
                 disabled={busy || !selectedAspectId}
-                className="w-full rounded-xl bg-slate-900 py-2 text-xs font-semibold text-white hover:bg-slate-800 disabled:opacity-60"
+                className="h-10 w-full rounded-lg bg-[var(--text-primary)] text-xs font-semibold text-[var(--bg-surface)] hover:opacity-90 disabled:opacity-60"
               >
-                Tạo Category
+                Tạo Chuyên mục
               </button>
             </form>
           </div>
 
-          {/* Live Hierarchy with Delete buttons */}
           <div className="space-y-4">
             {topics.map((topic) => (
-              <section key={topic.id} className="rounded-2xl border border-slate-200 bg-white p-5">
-                <div className="flex items-center justify-between border-b border-slate-100 pb-3">
+              <section
+                key={topic.id}
+                className="rounded-xl border border-[var(--border-hairline)] bg-[var(--bg-surface)] p-5"
+              >
+                <div className="flex items-center justify-between border-b border-[var(--border-hairline)] pb-3">
                   <div>
-                    <h3 className="text-base font-bold text-slate-900">{topic.title}</h3>
-                    <span className="font-mono text-[11px] text-slate-400">{topic.slug}</span>
+                    <h3 className="font-serif text-base font-bold text-[var(--text-primary)]">
+                      {topic.title}
+                    </h3>
+                    <span className="font-mono text-[11px] text-[var(--text-muted)]">
+                      {topic.slug}
+                    </span>
                   </div>
                   <button
                     type="button"
@@ -239,17 +242,20 @@ export default function StudioTaxonomyAdminPage() {
                     onClick={() =>
                       void runAction(() => webApiClient.taxonomy.deleteTopic(topic.id))
                     }
-                    className="inline-flex items-center gap-1 rounded-lg border border-rose-200 px-2.5 py-1 text-xs font-semibold text-rose-600 hover:bg-rose-50"
+                    className="inline-flex items-center gap-1 rounded-md border border-rose-300/70 px-2.5 py-1 text-xs font-semibold text-rose-600 hover:bg-rose-50 dark:border-rose-800 dark:text-rose-400 dark:hover:bg-rose-950/60"
                   >
                     <Trash2 className="h-3.5 w-3.5" />
-                    Xóa Topic
+                    Xóa Chủ đề
                   </button>
                 </div>
 
                 <div className="mt-3 grid gap-3 md:grid-cols-2">
                   {topic.aspects.map((aspect) => (
-                    <div key={aspect.id} className="rounded-xl bg-slate-50 p-3.5 text-xs">
-                      <div className="flex items-center justify-between font-semibold text-slate-800">
+                    <div
+                      key={aspect.id}
+                      className="rounded-lg border border-[var(--border-hairline)] bg-[var(--bg-canvas)] p-3.5 text-xs"
+                    >
+                      <div className="flex items-center justify-between font-semibold text-[var(--text-primary)]">
                         <span>{aspect.title}</span>
                         <button
                           type="button"
@@ -257,20 +263,17 @@ export default function StudioTaxonomyAdminPage() {
                           onClick={() =>
                             void runAction(() => webApiClient.taxonomy.deleteAspect(aspect.id))
                           }
-                          className="text-rose-600 hover:underline"
+                          className="text-rose-600 hover:underline dark:text-rose-400"
                         >
-                          Xóa Aspect
+                          Xóa Khía cạnh
                         </button>
                       </div>
-                      <ul className="mt-2 space-y-1">
+                      <ul className="mt-2.5 divide-y divide-[var(--border-hairline)]">
                         {aspect.categories.map((cat) => (
-                          <li
-                            key={cat.id}
-                            className="flex items-center justify-between rounded-lg bg-white px-2.5 py-1.5"
-                          >
-                            <span>
+                          <li key={cat.id} className="flex items-center justify-between py-1.5">
+                            <span className="text-[var(--text-primary)]">
                               {cat.title}{" "}
-                              <span className="font-mono text-[10px] text-slate-400">
+                              <span className="font-mono text-[10px] text-[var(--text-muted)]">
                                 ({cat.articleCount})
                               </span>
                             </span>
@@ -282,7 +285,7 @@ export default function StudioTaxonomyAdminPage() {
                                   webApiClient.taxonomy.deleteCategory(cat.id)
                                 )
                               }
-                              className="text-[11px] text-rose-600 hover:underline"
+                              className="text-[11px] text-rose-600 hover:underline dark:text-rose-400"
                             >
                               Xóa
                             </button>

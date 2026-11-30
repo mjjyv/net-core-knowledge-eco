@@ -153,6 +153,45 @@ public class RealtimeHubsTests
             "ReceiveSlideChange",
             It.Is<object?[]>(args => args.Length == 1 && ((SlideStateDto)args[0]!).SlideIndex == 12),
             It.IsAny<CancellationToken>()), Times.Once);
+
+        // 3. Audience cancels hand raise -> HandRaiseCancelled
+        await audienceHub.CancelHandRaise("CSHARP-101");
+        groupProxyMock.Verify(p => p.SendCoreAsync(
+            "HandRaiseCancelled",
+            It.Is<object?[]>(args => args.Length == 1 && ((HandRaiseNotificationDto)args[0]!).UserId == "u-aud"),
+            It.IsAny<CancellationToken>()), Times.Once);
+    }
+
+    [Fact]
+    public async Task CollaborationHub_BlocksCrdtUpdateForUnauthorizedAudience_UntilPermissionGranted()
+    {
+        var tracker = new ClassroomPresenceTracker();
+        tracker.JoinRoom("conn-cls-aud", "ROOM-CRDT", "u-aud", "user_demo", AuthConstants.Roles.Audience);
+
+        var othersMock = new Mock<IClientProxy>();
+        var clientsMock = new Mock<IHubCallerClients>();
+        var groupsMock = new Mock<IGroupManager>();
+        clientsMock.Setup(c => c.OthersInGroup("doc:doc-1")).Returns(othersMock.Object);
+
+        var collabHub = new CollaborationHub(null, tracker)
+        {
+            Clients = clientsMock.Object,
+            Groups = groupsMock.Object,
+            Context = CreateHubContext("conn-col-aud", "u-aud", "user_demo", AuthConstants.Roles.Audience).Object
+        };
+
+        await collabHub.JoinDocument("doc-1");
+        await collabHub.BindClassroomRoom("ROOM-CRDT");
+
+        await Assert.ThrowsAsync<HubException>(() => collabHub.SendCrdtUpdate("doc-1", new byte[] { 0x01, 0x02 }));
+
+        tracker.SetUserInteractionPermission("ROOM-CRDT", "u-aud", true, TimeSpan.FromSeconds(60));
+        await collabHub.SendCrdtUpdate("doc-1", new byte[] { 0x03, 0x04 });
+
+        othersMock.Verify(p => p.SendCoreAsync(
+            "ReceiveCrdtUpdate",
+            It.Is<object?[]>(a => a.Length == 3 && ((byte[])a[2]!).SequenceEqual(new byte[] { 0x03, 0x04 })),
+            It.IsAny<CancellationToken>()), Times.Once);
     }
 
     private static Mock<HubCallerContext> CreateHubContext(string connectionId, string userId, string username, string role)

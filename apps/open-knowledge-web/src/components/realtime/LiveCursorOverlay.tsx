@@ -131,18 +131,18 @@ export function LiveCursorOverlay({
           {floatingMessages.map((msg) => (
             <div
               key={msg.messageId}
-              className="rounded-2xl border border-indigo-200 bg-white/95 px-3.5 py-2 text-xs shadow-lg backdrop-blur-xs"
+              className="rounded-xl border border-[var(--border-hairline)] bg-[var(--bg-surface)]/95 px-3.5 py-2 text-xs shadow-lg backdrop-blur-xs"
             >
-              <div className="flex items-center gap-1.5 font-bold text-indigo-700">
+              <div className="flex items-center gap-1.5 font-bold text-[var(--accent-primary)]">
                 <MessageSquare className="h-3.5 w-3.5" />
                 <span>{msg.username}</span>
                 {msg.anchorBlockId ? (
-                  <span className="rounded bg-indigo-50 px-1.5 py-0.5 font-mono text-[10px] text-indigo-600">
+                  <span className="rounded bg-[var(--accent-soft)] px-1.5 py-0.5 font-mono text-[10px] text-[var(--accent-primary)]">
                     #{msg.anchorBlockId.slice(0, 12)}
                   </span>
                 ) : null}
               </div>
-              <p className="mt-1 text-slate-800">{msg.content}</p>
+              <p className="mt-1 text-[var(--text-primary)]">{msg.content}</p>
             </div>
           ))}
         </div>

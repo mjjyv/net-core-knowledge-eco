@@ -8,9 +8,9 @@ import { useState, type FormEvent } from "react";
 import { useAuth } from "@/components/auth/AuthProvider";
 
 const DEV_DEMO_ACCOUNTS = [
-  { label: "Host (Admin)", username: "admin_demo", password: "Admin@123456" },
-  { label: "Presenter", username: "presenter_demo", password: "Presenter@123456" },
-  { label: "Audience", username: "user_demo", password: "User@123456" }
+  { label: "Host (Quản trị)", username: "admin_demo", password: "Admin@123456" },
+  { label: "Presenter (Giảng viên)", username: "presenter_demo", password: "Presenter@123456" },
+  { label: "Audience (Học viên)", username: "user_demo", password: "User@123456" }
 ];
 
 export default function LoginPage() {
@@ -42,20 +42,24 @@ export default function LoginPage() {
   }
 
   return (
-    <div className="mx-auto flex max-w-md flex-col justify-center px-4 py-14 sm:px-6">
-      <div className="rounded-3xl border border-slate-200 bg-white p-8 shadow-xs">
+    <div className="mx-auto flex min-h-[75vh] max-w-md flex-col justify-center px-4 py-12 sm:px-6">
+      <div className="rounded-xl border border-[var(--border-hairline)] bg-[var(--bg-surface)] p-8">
         <div className="mb-6 flex items-center gap-3">
-          <div className="flex h-11 w-11 items-center justify-center rounded-2xl bg-indigo-50 text-indigo-600">
+          <div className="flex h-11 w-11 items-center justify-center rounded-xl bg-[var(--accent-soft)] text-[var(--accent-primary)]">
             <KeyRound className="h-5 w-5" />
           </div>
           <div>
-            <h1 className="text-xl font-bold text-slate-900">Đăng nhập hệ sinh thái</h1>
-            <p className="text-xs text-slate-500">JWT Bearer + HttpOnly Refresh Token Rotation</p>
+            <h1 className="font-serif text-2xl font-bold text-[var(--text-primary)]">
+              Đăng nhập hệ sinh thái
+            </h1>
+            <p className="text-xs text-[var(--text-secondary)]">
+              Truy cập hồ sơ cá nhân, Studio tác giả và phòng học trực tuyến
+            </p>
           </div>
         </div>
 
         {isAuthenticated ? (
-          <div className="mb-5 rounded-xl border border-emerald-200 bg-emerald-50 p-3 text-xs text-emerald-800">
+          <div className="mb-5 rounded-lg border border-emerald-300/70 bg-emerald-50 p-3 text-xs text-emerald-800 dark:border-emerald-800 dark:bg-emerald-950/60 dark:text-emerald-300">
             Bạn đang đăng nhập sẵn.{" "}
             <Link href="/account" className="font-semibold underline">
               Đi tới trang Tài khoản →
@@ -66,7 +70,7 @@ export default function LoginPage() {
         {errorMessage ? (
           <div
             role="alert"
-            className="mb-5 flex items-start gap-2 rounded-xl border border-rose-200 bg-rose-50 p-3 text-xs text-rose-700"
+            className="mb-5 flex items-start gap-2 rounded-lg border border-rose-300/70 bg-rose-50 p-3 text-xs text-rose-700 dark:border-rose-800 dark:bg-rose-950/60 dark:text-rose-300"
           >
             <AlertCircle className="mt-0.5 h-4 w-4 shrink-0" />
             <span>{errorMessage}</span>
@@ -75,7 +79,7 @@ export default function LoginPage() {
 
         <form onSubmit={handleSubmit} className="space-y-4">
           <div>
-            <label htmlFor="username" className="mb-1.5 block text-xs font-semibold text-slate-700">
+            <label htmlFor="username" className="mb-1.5 block text-xs font-semibold text-[var(--text-primary)]">
               Tên đăng nhập hoặc Email
             </label>
             <input
@@ -87,12 +91,12 @@ export default function LoginPage() {
               value={username}
               onChange={(e) => setUsername(e.target.value)}
               placeholder="presenter_demo"
-              className="w-full rounded-xl border border-slate-200 bg-white px-3.5 py-2.5 text-sm text-slate-900 outline-none transition focus:border-indigo-500 focus:ring-2 focus:ring-indigo-100"
+              className="h-11 w-full rounded-lg border border-[var(--border-hairline)] bg-[var(--bg-canvas)] px-3.5 text-sm text-[var(--text-primary)] placeholder:text-[var(--text-muted)] focus:border-[var(--accent-primary)] focus:outline-none"
             />
           </div>
 
           <div>
-            <label htmlFor="password" className="mb-1.5 block text-xs font-semibold text-slate-700">
+            <label htmlFor="password" className="mb-1.5 block text-xs font-semibold text-[var(--text-primary)]">
               Mật khẩu
             </label>
             <input
@@ -104,14 +108,14 @@ export default function LoginPage() {
               value={password}
               onChange={(e) => setPassword(e.target.value)}
               placeholder="••••••••"
-              className="w-full rounded-xl border border-slate-200 bg-white px-3.5 py-2.5 text-sm text-slate-900 outline-none transition focus:border-indigo-500 focus:ring-2 focus:ring-indigo-100"
+              className="h-11 w-full rounded-lg border border-[var(--border-hairline)] bg-[var(--bg-canvas)] px-3.5 text-sm text-[var(--text-primary)] placeholder:text-[var(--text-muted)] focus:border-[var(--accent-primary)] focus:outline-none"
             />
           </div>
 
           <button
             type="submit"
             disabled={submitting}
-            className="inline-flex w-full items-center justify-center gap-2 rounded-xl bg-indigo-600 px-4 py-2.5 text-sm font-semibold text-white shadow-sm transition-colors hover:bg-indigo-700 disabled:cursor-not-allowed disabled:opacity-60"
+            className="inline-flex h-11 w-full items-center justify-center gap-2 rounded-lg bg-[var(--accent-primary)] px-4 text-sm font-semibold text-[var(--accent-on-primary)] transition-colors hover:bg-[var(--accent-primary-hover)] disabled:cursor-not-allowed disabled:opacity-60"
           >
             <LogIn className="h-4 w-4" />
             {submitting ? "Đang xác thực..." : "Đăng nhập"}
@@ -119,9 +123,9 @@ export default function LoginPage() {
         </form>
 
         {process.env.NODE_ENV !== "production" ? (
-          <div className="mt-6 border-t border-slate-100 pt-5">
-            <p className="mb-2.5 text-[11px] font-semibold uppercase tracking-wide text-slate-400">
-              Điền nhanh tài khoản Seed (Dev)
+          <div className="mt-6 border-t border-[var(--border-hairline)] pt-5">
+            <p className="mb-2.5 text-[11px] font-semibold uppercase tracking-wide text-[var(--text-muted)]">
+              Tài khoản trải nghiệm nhanh (Dev)
             </p>
             <div className="flex flex-wrap gap-2">
               {DEV_DEMO_ACCOUNTS.map((acc) => (
@@ -132,7 +136,7 @@ export default function LoginPage() {
                     setUsername(acc.username);
                     setPassword(acc.password);
                   }}
-                  className="rounded-lg border border-slate-200 bg-slate-50 px-2.5 py-1 text-xs font-medium text-slate-700 hover:bg-slate-100"
+                  className="rounded-lg border border-[var(--border-hairline)] bg-[var(--bg-subtle)] px-2.5 py-1.5 text-xs font-medium text-[var(--text-primary)] transition-colors hover:border-[var(--accent-primary)] hover:text-[var(--accent-primary)]"
                 >
                   {acc.label}
                 </button>
@@ -141,9 +145,9 @@ export default function LoginPage() {
           </div>
         ) : null}
 
-        <p className="mt-6 text-center text-xs text-slate-500">
+        <p className="mt-6 text-center text-xs text-[var(--text-secondary)]">
           Chưa có tài khoản?{" "}
-          <Link href="/register" className="font-semibold text-indigo-600 hover:text-indigo-700">
+          <Link href="/register" className="font-semibold text-[var(--accent-primary)] hover:underline">
             Đăng ký thành viên mới
           </Link>
         </p>

@@ -11,7 +11,7 @@ export default function EditArticlePage() {
   return (
     <StudioShell
       title="Chỉnh Sửa Bài Viết"
-      subtitle="Cập nhật nội dung và bảo vệ nhất quán dữ liệu bằng ConcurrencyToken (Optimistic Concurrency)."
+      subtitle="Cập nhật nội dung, thẻ phân loại và trạng thái xuất bản của tài liệu."
     >
       <ArticleEditorForm mode="edit" articleId={articleId} />
     </StudioShell>

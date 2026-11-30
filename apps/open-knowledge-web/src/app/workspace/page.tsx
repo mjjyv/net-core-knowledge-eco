@@ -1,6 +1,11 @@
 "use client";
 
 import {
+  ArticleStatus,
+  EcosystemApiError,
+  type TopicOverviewDto
+} from "@ecosystem/contracts";
+import {
   formatNoteAsMarkdownFile,
   isFileSystemAccessSupported,
   normalizeNoteKey,
@@ -18,27 +23,60 @@ import {
   ArrowLeftRight,
   Database,
   Download,
+  ExternalLink,
   FilePlus2,
   FolderOpen,
   HardDrive,
   Link2,
+  Maximize2,
+  Minimize2,
+  PanelLeftClose,
+  PanelLeftOpen,
+  PanelRightClose,
+  PanelRightOpen,
   Save,
   Search,
-  Trash2
+  Send,
+  SlidersHorizontal,
+  Trash2,
+  UserCheck
 } from "lucide-react";
+import Link from "next/link";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { pkmVault } from "@/lib/pkm-vault";
+import { useAuth } from "@/components/auth/AuthProvider";
+import { TipTapMarkdownEditor } from "@/components/studio/TipTapMarkdownEditor";
+import { webApiClient } from "@/lib/client-api";
+import { getPkmVaultForUser } from "@/lib/pkm-vault";
 
-type WorkspaceViewMode = "edit" | "split" | "preview";
+type WorkspaceViewMode = "editor" | "split" | "preview";
 
 const STARTER_NOTE_1_ID = "starter-welcome-pkm";
 const STARTER_NOTE_2_ID = "starter-local-first-arch";
+const SIDEBAR_WIDTH_STORAGE_KEY = "ecosystem-workspace-sidebar-width";
 
 export default function WebPkmWorkspacePage() {
+  const { user, isLoading: authLoading, hasRole } = useAuth();
+  const canPublishToPortal = hasRole("Host", "Presenter");
+  const vault = useMemo(() => getPkmVaultForUser(user?.id), [user?.id]);
+
   const [notes, setNotes] = useState<VaultNoteRecord[]>([]);
   const [activeNoteId, setActiveNoteId] = useState<string | null>(null);
   const [searchQuery, setSearchQuery] = useState("");
-  const [viewMode, setViewMode] = useState<WorkspaceViewMode>("split");
+  const [viewMode, setViewMode] = useState<WorkspaceViewMode>("editor");
+  const [isFullWidth, setIsFullWidth] = useState(true);
+  const [showSidebar, setShowSidebar] = useState(true);
+  const [showInspector, setShowInspector] = useState(false);
+  const [showPublishMeta, setShowPublishMeta] = useState(false);
+  const [sidebarWidth, setSidebarWidth] = useState(280);
+
+  // Publish / Metadata enrichment (reusing Studio capabilities)
+  const [topics, setTopics] = useState<TopicOverviewDto[]>([]);
+  const [publishCategoryId, setPublishCategoryId] = useState("");
+  const [publishSummary, setPublishSummary] = useState("");
+  const [publishSlug, setPublishSlug] = useState("");
+  const [publishStatus, setPublishStatus] = useState<ArticleStatus>(ArticleStatus.Published);
+  const [publishing, setPublishing] = useState(false);
+  const [publishedSlug, setPublishedSlug] = useState<string | null>(null);
 
   const [outgoingLinks, setOutgoingLinks] = useState<WikiLinkEdgeRecord[]>([]);
   const [backlinks, setBacklinks] = useState<WikiLinkEdgeRecord[]>([]);
@@ -51,52 +89,132 @@ export default function WebPkmWorkspacePage() {
   const [fsSupported, setFsSupported] = useState(false);
   const [dirHandle, setDirHandle] = useState<FsDirectoryHandle | null>(null);
   const [statusMessage, setStatusMessage] = useState<string | null>(null);
+  const [errorMessage, setErrorMessage] = useState<string | null>(null);
   const [loading, setLoading] = useState(true);
 
   const saveTimerRef = useRef<number | null>(null);
+  const pendingDraftRef = useRef<VaultNoteRecord | null>(null);
+  const selectionSeqRef = useRef(0);
+  const draggingSidebarRef = useRef(false);
 
-  const refreshGraphAndStats = useCallback(async (note: VaultNoteRecord | null) => {
-    const [nextStats, out, back] = await Promise.all([
-      pkmVault.getStats(),
-      note ? pkmVault.getOutgoingLinks(note.id) : Promise.resolve([]),
-      note ? pkmVault.getBacklinks(note) : Promise.resolve([])
-    ]);
-    setStats(nextStats);
-    setOutgoingLinks(out);
-    setBacklinks(back);
+  // Restore saved sidebar width cleanly
+  useEffect(() => {
+    try {
+      const saved = window.localStorage.getItem(SIDEBAR_WIDTH_STORAGE_KEY);
+      if (saved) {
+        const parsed = Number.parseInt(saved, 10);
+        if (parsed >= 210 && parsed <= 460) {
+          setSidebarWidth(parsed);
+        }
+      }
+    } catch {
+      /* ignore storage blocked */
+    }
   }, []);
 
+  // Drag resize listener for sidebar splitter
   useEffect(() => {
+    function onMouseMove(e: MouseEvent) {
+      if (!draggingSidebarRef.current) return;
+      const clamped = Math.min(460, Math.max(210, e.clientX - 16));
+      setSidebarWidth(clamped);
+    }
+
+    function onMouseUp() {
+      if (!draggingSidebarRef.current) return;
+      draggingSidebarRef.current = false;
+      document.body.style.cursor = "";
+      document.body.style.userSelect = "";
+      try {
+        window.localStorage.setItem(SIDEBAR_WIDTH_STORAGE_KEY, String(sidebarWidth));
+      } catch {
+        /* ignore */
+      }
+    }
+
+    window.addEventListener("mousemove", onMouseMove);
+    window.addEventListener("mouseup", onMouseUp);
+    return () => {
+      window.removeEventListener("mousemove", onMouseMove);
+      window.removeEventListener("mouseup", onMouseUp);
+    };
+  }, [sidebarWidth]);
+
+  // Load Taxonomy categories for direct publishing from Workspace
+  useEffect(() => {
+    if (!canPublishToPortal) return;
+    void webApiClient.taxonomy
+      .getOverview()
+      .then((overview) => {
+        setTopics(overview);
+        const firstCat = overview[0]?.aspects[0]?.categories[0];
+        if (firstCat && !publishCategoryId) {
+          setPublishCategoryId(firstCat.id);
+        }
+      })
+      .catch(() => {
+        /* taxonomy offline fallback */
+      });
+  }, [canPublishToPortal, publishCategoryId]);
+
+  const refreshGraphAndStats = useCallback(
+    async (note: VaultNoteRecord | null) => {
+      const seq = ++selectionSeqRef.current;
+      const [nextStats, out, back] = await Promise.all([
+        vault.getStats(),
+        note ? vault.getOutgoingLinks(note.id) : Promise.resolve([]),
+        note ? vault.getBacklinks(note) : Promise.resolve([])
+      ]);
+      if (seq !== selectionSeqRef.current) {
+        return;
+      }
+      setStats(nextStats);
+      setOutgoingLinks(out);
+      setBacklinks(back);
+    },
+    [vault]
+  );
+
+  // Bootstrap or reload when active account (`vault`) changes
+  useEffect(() => {
+    if (authLoading) return;
     setFsSupported(isFileSystemAccessSupported());
 
     let active = true;
+    setLoading(true);
+    setStatusMessage(null);
+    setErrorMessage(null);
+    setPublishedSlug(null);
+
     async function bootstrap() {
       try {
-        await pkmVault.migrateLegacyLocalStorage();
-        let list = await pkmVault.listNotes();
+        if (!user?.id) {
+          await vault.migrateLegacyLocalStorage();
+        }
+        let list = await vault.listNotes();
 
         if (list.length === 0) {
-          await pkmVault.saveNote({
+          await vault.saveNote({
             id: STARTER_NOTE_2_ID,
             title: "Kiến trúc Local-First",
             slug: "kien-truc-local-first",
             markdownContent:
-              "# Kiến trúc Local-First\n\nDữ liệu tri thức được lưu bền vững ngay trên **IndexedDB** (`vault_notes`, `wiki_links_index`, `crdt_yjs_updates`) giúp đọc, tìm kiếm toàn văn và ghi chú hoàn toàn ngoại tuyến.\n\nXem lại [[Chào mừng tới Web PKM Workspace]].",
+              "# Kiến trúc Local-First\n\nDữ liệu tri thức được lưu bền vững ngay trên trình duyệt giúp đọc, tìm kiếm toàn văn và ghi chú hoàn toàn ngoại tuyến.\n\nXem lại [[Chào mừng tới Web PKM Workspace]].",
             tags: ["local-first", "indexeddb"],
             sourceType: "local"
           });
 
-          await pkmVault.saveNote({
+          await vault.saveNote({
             id: STARTER_NOTE_1_ID,
             title: "Chào mừng tới Web PKM Workspace",
             slug: "chao-mung-toi-web-pkm-workspace",
             markdownContent:
-              "# Web PKM Workspace (Phase 21)\n\nKhông gian ghi chú cá nhân vận hành theo triết lý [[Kiến trúc Local-First]].\n\n- Tạo liên kết hai chiều bằng cú pháp `[[Tên ghi chú]]`\n- Tìm kiếm toàn văn tiếng Việt không cần kết nối mạng\n- Đồng bộ bài viết từ Open Knowledge Portal bằng nút **Lưu vào Workspace**\n- Kết nối thư mục `.md` thật qua **File System Access API**",
+              "# Web PKM Workspace\n\nKhông gian ghi chú cá nhân riêng tư theo từng tài khoản và vận hành theo triết lý [[Kiến trúc Local-First]].\n\n- Tạo liên kết hai chiều bằng cú pháp `[[Tên ghi chú]]`\n- Soạn thảo trực quan WYSIWYG, Markdown hoặc xem trước tức thì\n- Đính kèm hình ảnh, tài liệu trực tiếp và xuất bản bài viết chỉ với một lần bấm",
             tags: ["pkm", "workspace"],
             sourceType: "local"
           });
 
-          list = await pkmVault.listNotes();
+          list = await vault.listNotes();
         }
 
         if (!active) return;
@@ -123,9 +241,10 @@ export default function WebPkmWorkspacePage() {
       active = false;
       if (saveTimerRef.current) {
         window.clearTimeout(saveTimerRef.current);
+        saveTimerRef.current = null;
       }
     };
-  }, [refreshGraphAndStats]);
+  }, [authLoading, user?.id, vault, refreshGraphAndStats]);
 
   const activeNote = useMemo(
     () => notes.find((n) => n.id === activeNoteId) ?? null,
@@ -146,20 +265,39 @@ export default function WebPkmWorkspacePage() {
     return map;
   }, [notes]);
 
-  async function selectNote(note: VaultNoteRecord) {
+  const flushPendingSave = useCallback(async () => {
+    if (saveTimerRef.current) {
+      window.clearTimeout(saveTimerRef.current);
+      saveTimerRef.current = null;
+    }
+    const pending = pendingDraftRef.current;
+    if (pending) {
+      pendingDraftRef.current = null;
+      await vault.saveNote(pending);
+    }
+  }, [vault]);
+
+  function selectNote(note: VaultNoteRecord) {
+    if (note.id === activeNoteId) return;
+    void flushPendingSave();
     setActiveNoteId(note.id);
-    await refreshGraphAndStats(note);
+    setPublishedSlug(null);
+    setErrorMessage(null);
+    void refreshGraphAndStats(note);
   }
 
   async function persistNoteChange(updated: VaultNoteRecord) {
-    const saved = await pkmVault.saveNote(updated);
+    pendingDraftRef.current = null;
+    const saved = await vault.saveNote(updated);
     setNotes((prev) =>
       prev
         .map((n) => (n.id === saved.id ? saved : n))
         .sort((a, b) => b.updatedAtUtc.localeCompare(a.updatedAtUtc))
     );
-    await refreshGraphAndStats(saved);
-    setStatusMessage(`Đã tự động lưu vào IndexedDB (${new Date().toLocaleTimeString("vi-VN")}).`);
+    if (saved.id === activeNoteId) {
+      await refreshGraphAndStats(saved);
+    }
+    setStatusMessage(`Đã tự động lưu (${new Date().toLocaleTimeString("vi-VN")}).`);
   }
 
   function handleFieldChange(patch: Partial<Pick<VaultNoteRecord, "title" | "markdownContent" | "tags">>) {
@@ -171,6 +309,7 @@ export default function WebPkmWorkspacePage() {
       updatedAtUtc: new Date().toISOString()
     };
 
+    pendingDraftRef.current = optimistic;
     setNotes((prev) => prev.map((n) => (n.id === optimistic.id ? optimistic : n)));
 
     if (saveTimerRef.current) {
@@ -178,29 +317,38 @@ export default function WebPkmWorkspacePage() {
     }
     saveTimerRef.current = window.setTimeout(() => {
       void persistNoteChange(optimistic);
-    }, 400);
+    }, 350);
   }
 
   async function handleCreateNote(customTitle?: string) {
+    await flushPendingSave();
     const id = crypto.randomUUID();
     const title = customTitle?.trim() || "Ghi chú mới";
-    const saved = await pkmVault.saveNote({
+    const saved = await vault.saveNote({
       id,
       title,
-      markdownContent: `# ${title}\n\nNội dung ghi chú...`,
+      markdownContent: `# ${title}\n\nBắt đầu ghi chú hoặc bài viết tại đây...`,
       tags: ["local"],
       sourceType: "local"
     });
     setNotes((prev) => [saved, ...prev]);
     setActiveNoteId(saved.id);
+    setPublishedSlug(null);
     await refreshGraphAndStats(saved);
   }
 
   async function handleDeleteNote(noteId: string) {
-    await pkmVault.deleteNote(noteId);
+    if (pendingDraftRef.current?.id === noteId) {
+      pendingDraftRef.current = null;
+      if (saveTimerRef.current) {
+        window.clearTimeout(saveTimerRef.current);
+        saveTimerRef.current = null;
+      }
+    }
+    await vault.deleteNote(noteId);
     const remaining = notes.filter((n) => n.id !== noteId);
     setNotes(remaining);
-    const next = remaining[0] ?? null;
+    const next = activeNoteId === noteId ? remaining[0] ?? null : activeNote;
     setActiveNoteId(next?.id ?? null);
     await refreshGraphAndStats(next);
   }
@@ -209,7 +357,7 @@ export default function WebPkmWorkspacePage() {
     try {
       const picked = await pickLocalVaultDirectory();
       if (!picked) {
-        setStatusMessage("Trình duyệt hiện tại không hỗ trợ File System Access API.");
+        setStatusMessage("Trình duyệt hiện tại không hỗ trợ mở thư mục cục bộ.");
         return;
       }
 
@@ -217,7 +365,7 @@ export default function WebPkmWorkspacePage() {
       const imported = await readMarkdownFilesFromDirectory(picked);
       for (const file of imported) {
         const stableId = `fs:${normalizeNoteKey(file.filePath)}`;
-        await pkmVault.saveNote({
+        await vault.saveNote({
           id: stableId,
           title: file.title,
           markdownContent: file.markdownContent,
@@ -227,7 +375,7 @@ export default function WebPkmWorkspacePage() {
         });
       }
 
-      const reloaded = await pkmVault.listNotes();
+      const reloaded = await vault.listNotes();
       setNotes(reloaded);
       const first = reloaded[0] ?? null;
       setActiveNoteId(first?.id ?? null);
@@ -259,319 +407,543 @@ export default function WebPkmWorkspacePage() {
     URL.revokeObjectURL(url);
   }
 
+  async function handlePublishActiveNote() {
+    if (!activeNote || !publishCategoryId || !canPublishToPortal) return;
+    setPublishing(true);
+    setErrorMessage(null);
+    setPublishedSlug(null);
+
+    try {
+      await flushPendingSave();
+      const created = await webApiClient.articles.create({
+        categoryId: publishCategoryId,
+        title: activeNote.title.trim().length >= 5 ? activeNote.title.trim() : `${activeNote.title.trim()} (Ghi chú)`,
+        slug: publishSlug.trim() || null,
+        summary: publishSummary.trim() || `Ghi chú được xuất bản từ PKM Workspace của ${user?.username ?? "tác giả"}.`,
+        markdownContent: activeNote.markdownContent,
+        status: publishStatus,
+        tags: activeNote.tags
+      });
+      setPublishedSlug(created.slug);
+      setStatusMessage(`Đã xuất bản ghi chú thành bài viết "${created.title}".`);
+    } catch (err) {
+      setErrorMessage(
+        err instanceof EcosystemApiError ? err.message : "Không thể xuất bản ghi chú lên Thư viện."
+      );
+    } finally {
+      setPublishing(false);
+    }
+  }
+
+  const containerWidthCls = isFullWidth ? "w-full px-4 sm:px-6" : "mx-auto max-w-7xl px-4 sm:px-6 lg:px-8";
+
   return (
-    <div className="mx-auto max-w-7xl space-y-5 px-4 py-7 sm:px-6 lg:px-8">
-      {/* Header */}
-      <div className="flex flex-col justify-between gap-4 border-b border-slate-200 pb-5 md:flex-row md:items-center">
-        <div>
-          <span className="inline-flex items-center gap-1.5 text-xs font-semibold uppercase tracking-wider text-indigo-600">
-            <HardDrive className="h-4 w-4" />
-            Web PKM Workspace · Local-First IndexedDB
-          </span>
-          <h1 className="mt-1 text-2xl font-extrabold text-slate-900">
-            Không Gian Ghi Chú &amp; Đồ Thị Tri Thức Cá Nhân
-          </h1>
-        </div>
+    <div className="min-h-full bg-[var(--bg-canvas)]">
+      {/* Workspace Header Toolbar */}
+      <div className="border-b border-[var(--border-hairline)] bg-[var(--bg-surface)]">
+        <div className={`${containerWidthCls} flex flex-col justify-between gap-3 py-4 lg:flex-row lg:items-center`}>
+          <div className="flex flex-wrap items-center gap-3">
+            <div>
+              <div className="flex flex-wrap items-center gap-2 text-xs font-semibold uppercase tracking-wider text-[var(--accent-primary)]">
+                <HardDrive className="h-3.5 w-3.5" />
+                <span>Không gian ghi chú cá nhân</span>
+                <span className="inline-flex items-center gap-1 rounded-full border border-[var(--border-hairline)] bg-[var(--bg-subtle)] px-2.5 py-0.5 text-[11px] font-medium normal-case text-[var(--text-primary)]">
+                  <UserCheck className="h-3 w-3 text-[var(--accent-primary)]" />
+                  {user ? `Kho riêng: ${user.username}` : "Kho khách (trình duyệt)"}
+                </span>
+              </div>
+              <h1 className="mt-1 font-serif text-2xl font-bold tracking-tight text-[var(--text-primary)]">
+                Không Gian Ghi Chú &amp; Soạn Thảo
+              </h1>
+            </div>
+          </div>
 
-        <div className="flex flex-wrap items-center gap-2">
-          <button
-            type="button"
-            onClick={() => void handleCreateNote()}
-            className="inline-flex items-center gap-1.5 rounded-xl bg-indigo-600 px-3.5 py-2 text-xs font-semibold text-white hover:bg-indigo-700"
-          >
-            <FilePlus2 className="h-4 w-4" />
-            Ghi chú mới
-          </button>
-
-          {fsSupported ? (
+          <div className="flex flex-wrap items-center gap-2">
             <button
               type="button"
-              onClick={() => void handleOpenLocalDirectory()}
-              className="inline-flex items-center gap-1.5 rounded-xl border border-slate-200 bg-white px-3.5 py-2 text-xs font-semibold text-slate-700 hover:bg-slate-50"
+              onClick={() => setIsFullWidth((prev) => !prev)}
+              data-testid="workspace-width-toggle"
+              className="inline-flex min-h-9 items-center gap-1.5 rounded-lg border border-[var(--border-hairline)] bg-[var(--bg-surface)] px-3 text-xs font-medium text-[var(--text-secondary)] hover:bg-[var(--bg-subtle)] hover:text-[var(--text-primary)]"
+              title={isFullWidth ? "Thu gọn khung vừa phải" : "Mở rộng 100% chiều ngang"}
             >
-              <FolderOpen className="h-4 w-4 text-emerald-600" />
-              {dirHandle ? `Thư mục: ${dirHandle.name}` : "Mở thư mục .md"}
+              {isFullWidth ? <Minimize2 className="h-3.5 w-3.5" /> : <Maximize2 className="h-3.5 w-3.5" />}
+              <span className="hidden sm:inline">{isFullWidth ? "Khung chuẩn" : "Rộng 100%"}</span>
             </button>
-          ) : null}
 
-          {activeNote ? (
             <button
               type="button"
-              onClick={() => void handleWriteActiveToDisk()}
-              className="inline-flex items-center gap-1.5 rounded-xl border border-slate-200 bg-white px-3.5 py-2 text-xs font-semibold text-slate-700 hover:bg-slate-50"
+              onClick={() => setShowSidebar((prev) => !prev)}
+              className="inline-flex min-h-9 items-center gap-1.5 rounded-lg border border-[var(--border-hairline)] bg-[var(--bg-surface)] px-3 text-xs font-medium text-[var(--text-secondary)] hover:bg-[var(--bg-subtle)] hover:text-[var(--text-primary)]"
             >
-              {dirHandle ? <Save className="h-4 w-4 text-indigo-600" /> : <Download className="h-4 w-4" />}
-              {dirHandle ? "Ghi ra đĩa" : "Tải .md"}
+              {showSidebar ? <PanelLeftClose className="h-4 w-4" /> : <PanelLeftOpen className="h-4 w-4" />}
+              <span>Ghi chú ({notes.length})</span>
             </button>
-          ) : null}
+
+            <button
+              type="button"
+              onClick={() => setShowInspector((prev) => !prev)}
+              className="inline-flex min-h-9 items-center gap-1.5 rounded-lg border border-[var(--border-hairline)] bg-[var(--bg-surface)] px-3 text-xs font-medium text-[var(--text-secondary)] hover:bg-[var(--bg-subtle)] hover:text-[var(--text-primary)]"
+            >
+              {showInspector ? <PanelRightClose className="h-4 w-4" /> : <PanelRightOpen className="h-4 w-4" />}
+              <span>Liên kết ({outgoingLinks.length + backlinks.length})</span>
+            </button>
+
+            <button
+              type="button"
+              onClick={() => void handleCreateNote()}
+              className="inline-flex min-h-9 items-center gap-1.5 rounded-lg bg-[var(--accent-primary)] px-3.5 text-xs font-semibold text-[var(--accent-on-primary)] transition-colors hover:bg-[var(--accent-primary-hover)]"
+            >
+              <FilePlus2 className="h-4 w-4" />
+              Ghi chú mới
+            </button>
+
+            {fsSupported ? (
+              <button
+                type="button"
+                onClick={() => void handleOpenLocalDirectory()}
+                className="inline-flex min-h-9 items-center gap-1.5 rounded-lg border border-[var(--border-hairline)] bg-[var(--bg-surface)] px-3 text-xs font-medium text-[var(--text-primary)] hover:bg-[var(--bg-subtle)]"
+              >
+                <FolderOpen className="h-4 w-4 text-[var(--accent-primary)]" />
+                {dirHandle ? `Thư mục: ${dirHandle.name}` : "Mở thư mục .md"}
+              </button>
+            ) : null}
+
+            {activeNote ? (
+              <button
+                type="button"
+                onClick={() => void handleWriteActiveToDisk()}
+                className="inline-flex min-h-9 items-center gap-1.5 rounded-lg border border-[var(--border-hairline)] bg-[var(--bg-surface)] px-3 text-xs font-medium text-[var(--text-primary)] hover:bg-[var(--bg-subtle)]"
+              >
+                {dirHandle ? <Save className="h-4 w-4 text-[var(--accent-primary)]" /> : <Download className="h-4 w-4" />}
+                {dirHandle ? "Ghi ra đĩa" : "Tải .md"}
+              </button>
+            ) : null}
+          </div>
         </div>
       </div>
 
-      {statusMessage ? (
-        <div className="rounded-xl border border-emerald-200 bg-emerald-50 px-4 py-2 text-xs font-medium text-emerald-800">
-          {statusMessage}
-        </div>
-      ) : null}
+      <div className={`${containerWidthCls} space-y-4 py-6`}>
+        {statusMessage ? (
+          <div className="flex flex-wrap items-center justify-between gap-2 rounded-lg border border-emerald-300/70 bg-emerald-50 px-4 py-2 text-xs font-medium text-emerald-800 dark:border-emerald-800 dark:bg-emerald-950/60 dark:text-emerald-300">
+            <span>{statusMessage}</span>
+            {publishedSlug ? (
+              <Link href={`/articles/${publishedSlug}`} className="inline-flex items-center gap-1 font-bold underline">
+                <span>Mở bài viết vừa đăng</span>
+                <ExternalLink className="h-3.5 w-3.5" />
+              </Link>
+            ) : null}
+          </div>
+        ) : null}
 
-      {loading ? (
-        <div className="h-96 animate-pulse rounded-3xl border border-slate-200 bg-white" />
-      ) : (
-        <div className="grid gap-5 lg:grid-cols-12">
-          {/* Left Vault Explorer + Client Full-Text Search */}
-          <aside className="space-y-3 rounded-2xl border border-slate-200 bg-white p-4 lg:col-span-3">
-            <div className="relative">
-              <Search className="pointer-events-none absolute top-1/2 left-3 h-4 w-4 -translate-y-1/2 text-slate-400" />
-              <input
-                type="search"
-                value={searchQuery}
-                onChange={(e) => setSearchQuery(e.target.value)}
-                placeholder="Tìm toàn văn (Client)..."
-                className="w-full rounded-xl border border-slate-200 bg-slate-50 py-2 pr-3 pl-9 text-xs outline-none focus:border-indigo-500 focus:bg-white"
-              />
-            </div>
+        {errorMessage ? (
+          <div className="rounded-lg border border-rose-300/70 bg-rose-50 px-4 py-2 text-xs text-rose-700 dark:border-rose-800 dark:bg-rose-950/60 dark:text-rose-300">
+            {errorMessage}
+          </div>
+        ) : null}
 
-            <div className="max-h-[540px] space-y-1.5 overflow-y-auto pr-1">
-              {searchResults.map(({ note, snippet }) => {
-                const isActive = note.id === activeNote?.id;
-                return (
-                  <div
-                    key={note.id}
-                    className={`group rounded-xl border p-3 transition ${
-                      isActive
-                        ? "border-indigo-300 bg-indigo-50/70"
-                        : "border-slate-100 bg-slate-50/60 hover:border-slate-200 hover:bg-white"
-                    }`}
-                  >
-                    <div className="flex items-start justify-between gap-2">
-                      <button
-                        type="button"
-                        onClick={() => void selectNote(note)}
-                        className="flex-1 text-left"
-                      >
-                        <div className="line-clamp-1 text-xs font-bold text-slate-900">
-                          {note.title}
+        {loading || authLoading ? (
+          <div className="h-96 animate-pulse rounded-xl border border-[var(--border-hairline)] bg-[var(--bg-surface)]" />
+        ) : (
+          <div className="flex flex-col gap-4 lg:flex-row lg:items-start lg:gap-0">
+            {/* Resizable Left Notes Sidebar */}
+            {showSidebar ? (
+              <>
+                <aside
+                  style={{ ["--sidebar-w" as string]: `${sidebarWidth}px` }}
+                  className="w-full shrink-0 space-y-3 rounded-xl border border-[var(--border-hairline)] bg-[var(--bg-surface)] p-3.5 lg:w-[var(--sidebar-w)]"
+                >
+                  <div className="relative">
+                    <Search className="pointer-events-none absolute top-1/2 left-3 h-4 w-4 -translate-y-1/2 text-[var(--text-muted)]" />
+                    <input
+                      type="search"
+                      value={searchQuery}
+                      onChange={(e) => setSearchQuery(e.target.value)}
+                      placeholder="Tìm toàn văn (Client)..."
+                      className="h-10 w-full rounded-lg border border-[var(--border-hairline)] bg-[var(--bg-canvas)] pr-3 pl-9 text-xs text-[var(--text-primary)] placeholder:text-[var(--text-muted)] focus:border-[var(--accent-primary)] focus:outline-none"
+                    />
+                  </div>
+
+                  <div className="space-y-1">
+                    {searchResults.map(({ note, snippet }) => {
+                      const isActive = note.id === activeNote?.id;
+                      return (
+                        <div
+                          key={note.id}
+                          role="button"
+                          tabIndex={0}
+                          onClick={() => selectNote(note)}
+                          onKeyDown={(e) => {
+                            if (e.key === "Enter" || e.key === " ") {
+                              e.preventDefault();
+                              selectNote(note);
+                            }
+                          }}
+                          className={`group cursor-pointer rounded-lg border px-3 py-2.5 transition-colors select-none ${
+                            isActive
+                              ? "border-[var(--accent-primary)]/60 bg-[var(--accent-soft)]"
+                              : "border-transparent bg-transparent hover:border-[var(--border-hairline)] hover:bg-[var(--bg-subtle)]"
+                          }`}
+                        >
+                          <div className="flex items-start justify-between gap-2">
+                            <div className="min-w-0 flex-1">
+                              <div
+                                className={`line-clamp-2 text-xs font-semibold ${
+                                  isActive ? "text-[var(--accent-primary)]" : "text-[var(--text-primary)]"
+                                }`}
+                              >
+                                {note.title}
+                              </div>
+                              {searchQuery.trim() ? (
+                                <p className="mt-1 line-clamp-2 text-[11px] text-[var(--text-muted)]">
+                                  {snippet}
+                                </p>
+                              ) : null}
+                            </div>
+
+                            <button
+                              type="button"
+                              onClick={(e) => {
+                                e.stopPropagation();
+                                void handleDeleteNote(note.id);
+                              }}
+                              title="Xóa ghi chú"
+                              className="shrink-0 rounded p-1 text-[var(--text-muted)] opacity-0 transition group-hover:opacity-100 hover:bg-rose-50 hover:text-rose-600 dark:hover:bg-rose-950/60 dark:hover:text-rose-400"
+                            >
+                              <Trash2 className="h-3.5 w-3.5" />
+                            </button>
+                          </div>
+
+                          <div className="mt-1.5 flex items-center justify-between gap-2 text-[10px]">
+                            <span className="shrink-0 rounded bg-[var(--bg-subtle)] px-1.5 py-0.5 font-medium uppercase text-[var(--text-secondary)]">
+                              {note.sourceType}
+                            </span>
+                            <span className="truncate font-mono text-[var(--text-muted)]">
+                              {note.tags.slice(0, 2).join(", ")}
+                            </span>
+                          </div>
                         </div>
-                        {searchQuery.trim() ? (
-                          <p className="mt-1 line-clamp-2 text-[11px] text-slate-500">{snippet}</p>
-                        ) : null}
-                      </button>
+                      );
+                    })}
+
+                    {searchResults.length === 0 ? (
+                      <p className="py-6 text-center text-xs text-[var(--text-muted)]">
+                        Không tìm thấy ghi chú phù hợp.
+                      </p>
+                    ) : null}
+                  </div>
+                </aside>
+
+                {/* Draggable Sidebar Splitter */}
+                <div
+                  role="separator"
+                  aria-orientation="vertical"
+                  aria-label="Kéo để thay đổi độ rộng thanh ghi chú"
+                  data-testid="workspace-sidebar-resizer"
+                  onMouseDown={(e) => {
+                    e.preventDefault();
+                    draggingSidebarRef.current = true;
+                    document.body.style.cursor = "col-resize";
+                    document.body.style.userSelect = "none";
+                  }}
+                  className="hidden w-3 shrink-0 cursor-col-resize items-stretch justify-center self-stretch py-6 lg:flex"
+                  title="Kéo để chỉnh độ rộng thanh bên"
+                >
+                  <div className="w-0.5 rounded-full bg-transparent transition-colors hover:bg-[var(--accent-primary)]" />
+                </div>
+              </>
+            ) : null}
+
+            {/* Spacious Main Editor & Unclipped Flow Preview */}
+            <section className="min-w-0 flex-1 rounded-xl border border-[var(--border-hairline)] bg-[var(--bg-surface)] p-5 sm:p-6">
+              {activeNote ? (
+                <div className="space-y-4">
+                  {/* Note Title + View Switcher + Metadata Toggle */}
+                  <div className="flex flex-col gap-3 border-b border-[var(--border-hairline)] pb-4 xl:flex-row xl:items-center xl:justify-between">
+                    <input
+                      type="text"
+                      value={activeNote.title}
+                      onChange={(e) => handleFieldChange({ title: e.target.value })}
+                      className="min-w-0 flex-1 bg-transparent font-serif text-2xl font-bold text-[var(--text-primary)] outline-none placeholder:text-[var(--text-muted)]"
+                      placeholder="Tiêu đề ghi chú..."
+                    />
+
+                    <div className="flex flex-wrap items-center gap-2">
+                      <div className="inline-flex rounded-lg border border-[var(--border-hairline)] bg-[var(--bg-subtle)] p-0.5 text-xs">
+                        {(
+                          [
+                            { id: "editor", label: "Trình soạn Studio" },
+                            { id: "split", label: "Chia đôi" },
+                            { id: "preview", label: "Đọc thử" }
+                          ] as const
+                        ).map((tab) => (
+                          <button
+                            key={tab.id}
+                            type="button"
+                            onClick={() => setViewMode(tab.id)}
+                            className={`rounded-md px-3 py-1 font-medium transition-colors ${
+                              viewMode === tab.id
+                                ? "bg-[var(--bg-surface)] font-semibold text-[var(--accent-primary)] shadow-2xs"
+                                : "text-[var(--text-secondary)] hover:text-[var(--text-primary)]"
+                            }`}
+                          >
+                            {tab.label}
+                          </button>
+                        ))}
+                      </div>
 
                       <button
                         type="button"
-                        onClick={() => void handleDeleteNote(note.id)}
-                        title="Xóa ghi chú"
-                        className="rounded p-1 text-slate-400 opacity-0 transition group-hover:opacity-100 hover:bg-rose-50 hover:text-rose-600"
-                      >
-                        <Trash2 className="h-3.5 w-3.5" />
-                      </button>
-                    </div>
-
-                    <div className="mt-2 flex items-center justify-between text-[10px]">
-                      <span
-                        className={`rounded px-1.5 py-0.5 font-semibold uppercase ${
-                          note.sourceType === "portal"
-                            ? "bg-indigo-100 text-indigo-700"
-                            : note.sourceType === "filesystem"
-                              ? "bg-emerald-100 text-emerald-700"
-                              : "bg-slate-200 text-slate-600"
+                        onClick={() => setShowPublishMeta((prev) => !prev)}
+                        className={`inline-flex min-h-8 items-center gap-1.5 rounded-lg border px-3 text-xs font-medium transition-colors ${
+                          showPublishMeta
+                            ? "border-[var(--accent-primary)] bg-[var(--accent-soft)] text-[var(--accent-primary)]"
+                            : "border-[var(--border-hairline)] bg-[var(--bg-surface)] text-[var(--text-secondary)] hover:text-[var(--text-primary)]"
                         }`}
                       >
-                        {note.sourceType}
-                      </span>
-                      <span className="truncate font-mono text-slate-400">
-                        {note.tags.slice(0, 2).join(", ")}
-                      </span>
+                        <SlidersHorizontal className="h-3.5 w-3.5" />
+                        <span>Thuộc tính &amp; Xuất bản</span>
+                      </button>
                     </div>
                   </div>
-                );
-              })}
 
-              {searchResults.length === 0 ? (
-                <p className="py-6 text-center text-xs text-slate-400">
-                  Không tìm thấy ghi chú phù hợp.
-                </p>
-              ) : null}
-            </div>
-          </aside>
-
-          {/* Center Editor & AST Preview */}
-          <section className="flex flex-col rounded-2xl border border-slate-200 bg-white p-5 lg:col-span-6">
-            {activeNote ? (
-              <div className="space-y-4">
-                <div className="flex flex-wrap items-center justify-between gap-2 border-b border-slate-100 pb-3">
+                  {/* Quick Tags Strip */}
                   <input
                     type="text"
-                    value={activeNote.title}
-                    onChange={(e) => handleFieldChange({ title: e.target.value })}
-                    className="min-w-0 flex-1 text-lg font-bold text-slate-900 outline-none"
-                    placeholder="Tiêu đề ghi chú..."
+                    value={activeNote.tags.join(", ")}
+                    onChange={(e) =>
+                      handleFieldChange({
+                        tags: e.target.value
+                          .split(",")
+                          .map((t) => t.trim())
+                          .filter(Boolean)
+                      })
+                    }
+                    placeholder="Thẻ phân loại (tags): pkm, architecture..."
+                    className="h-9 w-full rounded-lg border border-[var(--border-hairline)] bg-[var(--bg-canvas)] px-3 text-xs text-[var(--text-primary)] placeholder:text-[var(--text-muted)] focus:border-[var(--accent-primary)] focus:outline-none"
                   />
 
-                  <div className="flex items-center gap-1 rounded-xl bg-slate-100 p-0.5 text-xs">
-                    {(
-                      [
-                        { id: "edit", label: "Soạn" },
-                        { id: "split", label: "Chia đôi" },
-                        { id: "preview", label: "Xem trước" }
-                      ] as const
-                    ).map((tab) => (
-                      <button
-                        key={tab.id}
-                        type="button"
-                        onClick={() => setViewMode(tab.id)}
-                        className={`rounded-lg px-2.5 py-1 font-semibold transition ${
-                          viewMode === tab.id ? "bg-white text-indigo-700 shadow-2xs" : "text-slate-600"
-                        }`}
-                      >
-                        {tab.label}
-                      </button>
-                    ))}
-                  </div>
-                </div>
+                  {/* Optional Studio Publishing Metadata Bar */}
+                  {showPublishMeta ? (
+                    <div className="grid gap-3 rounded-xl border border-[var(--border-hairline)] bg-[var(--bg-subtle)]/70 p-4 sm:grid-cols-2 lg:grid-cols-4">
+                      <div>
+                        <label className="mb-1 block text-[11px] font-semibold text-[var(--text-primary)]">
+                          Chuyên mục xuất bản
+                        </label>
+                        <select
+                          value={publishCategoryId}
+                          onChange={(e) => setPublishCategoryId(e.target.value)}
+                          className="w-full rounded-lg border border-[var(--border-hairline)] bg-[var(--bg-surface)] px-2.5 py-2 text-xs text-[var(--text-primary)] focus:border-[var(--accent-primary)] focus:outline-none"
+                        >
+                          {topics.length === 0 ? (
+                            <option value="">(Chỉ khả dụng khi kết nối API)</option>
+                          ) : (
+                            topics.map((topic) =>
+                              topic.aspects.map((aspect) => (
+                                <optgroup key={aspect.id} label={`${topic.title} › ${aspect.title}`}>
+                                  {aspect.categories.map((cat) => (
+                                    <option key={cat.id} value={cat.id}>
+                                      {cat.title}
+                                    </option>
+                                  ))}
+                                </optgroup>
+                              ))
+                            )
+                          )}
+                        </select>
+                      </div>
 
-                <input
-                  type="text"
-                  value={activeNote.tags.join(", ")}
-                  onChange={(e) =>
-                    handleFieldChange({
-                      tags: e.target.value
-                        .split(",")
-                        .map((t) => t.trim())
-                        .filter(Boolean)
-                    })
-                  }
-                  placeholder="tags: pkm, architecture..."
-                  className="w-full rounded-lg border border-slate-200 bg-slate-50 px-3 py-1.5 text-xs outline-none focus:border-indigo-500"
-                />
+                      <div>
+                        <label className="mb-1 block text-[11px] font-semibold text-[var(--text-primary)]">
+                          Slug SEO (tùy chọn)
+                        </label>
+                        <input
+                          type="text"
+                          value={publishSlug}
+                          onChange={(e) => setPublishSlug(e.target.value)}
+                          placeholder="tu-dong-tao-tu-tieu-de"
+                          className="h-9 w-full rounded-lg border border-[var(--border-hairline)] bg-[var(--bg-surface)] px-2.5 font-mono text-xs text-[var(--text-primary)] focus:border-[var(--accent-primary)] focus:outline-none"
+                        />
+                      </div>
 
-                <div className={`grid gap-4 ${viewMode === "split" ? "md:grid-cols-2" : ""}`}>
-                  {viewMode !== "preview" ? (
-                    <textarea
-                      value={activeNote.markdownContent}
-                      onChange={(e) => handleFieldChange({ markdownContent: e.target.value })}
-                      rows={18}
-                      className="w-full resize-y rounded-xl border border-slate-200 bg-slate-950 p-3.5 font-mono text-xs leading-relaxed text-slate-100 outline-none"
-                    />
-                  ) : null}
+                      <div>
+                        <label className="mb-1 block text-[11px] font-semibold text-[var(--text-primary)]">
+                          Trạng thái
+                        </label>
+                        <select
+                          value={publishStatus}
+                          onChange={(e) => setPublishStatus(Number(e.target.value) as ArticleStatus)}
+                          className="w-full rounded-lg border border-[var(--border-hairline)] bg-[var(--bg-surface)] px-2.5 py-2 text-xs text-[var(--text-primary)] focus:border-[var(--accent-primary)] focus:outline-none"
+                        >
+                          <option value={ArticleStatus.Published}>Công khai (Published)</option>
+                          <option value={ArticleStatus.Draft}>Bản nháp (Draft)</option>
+                        </select>
+                      </div>
 
-                  {viewMode !== "edit" ? (
-                    <div className="max-h-[430px] overflow-y-auto rounded-xl border border-slate-200 bg-slate-50/50 p-4">
-                      <RichContentRenderer markdown={activeNote.markdownContent} />
-                    </div>
-                  ) : null}
-                </div>
-              </div>
-            ) : (
-              <div className="py-16 text-center text-sm text-slate-500">
-                Hãy chọn hoặc tạo một ghi chú mới để bắt đầu.
-              </div>
-            )}
-          </section>
-
-          {/* Right Inspector: WikiLinks, Backlinks & IndexedDB Telemetry */}
-          <aside className="space-y-4 lg:col-span-3">
-            {/* Outgoing [[WikiLinks]] */}
-            <section className="rounded-2xl border border-slate-200 bg-white p-4">
-              <h2 className="flex items-center gap-1.5 text-xs font-bold uppercase tracking-wide text-slate-700">
-                <Link2 className="h-4 w-4 text-indigo-600" />
-                [[WikiLinks]] Đi ({outgoingLinks.length})
-              </h2>
-              {outgoingLinks.length === 0 ? (
-                <p className="mt-2 text-xs text-slate-400">
-                  Dùng cú pháp <code className="rounded bg-slate-100 px-1">[[Tên ghi chú]]</code> để liên kết.
-                </p>
-              ) : (
-                <ul className="mt-2.5 space-y-1.5 text-xs">
-                  {outgoingLinks.map((edge) => {
-                    const targetNote = noteKeyMap.get(edge.targetNormalized);
-                    return (
-                      <li key={edge.id}>
-                        {targetNote ? (
+                      <div className="flex items-end">
+                        {canPublishToPortal ? (
                           <button
                             type="button"
-                            onClick={() => void selectNote(targetNote)}
-                            className="flex w-full items-center justify-between rounded-lg bg-indigo-50 px-2.5 py-1.5 text-left font-medium text-indigo-700 hover:bg-indigo-100"
+                            disabled={publishing || !publishCategoryId}
+                            onClick={() => void handlePublishActiveNote()}
+                            className="inline-flex h-9 w-full items-center justify-center gap-1.5 rounded-lg bg-[var(--accent-primary)] px-3 text-xs font-semibold text-[var(--accent-on-primary)] hover:bg-[var(--accent-primary-hover)] disabled:opacity-60"
                           >
-                            <span className="truncate">{edge.targetLabel}</span>
-                            <span className="text-[10px]">Mở →</span>
+                            <Send className="h-3.5 w-3.5" />
+                            {publishing ? "Đang xuất bản..." : "Xuất bản lên Thư viện"}
                           </button>
                         ) : (
-                          <button
-                            type="button"
-                            onClick={() => void handleCreateNote(edge.targetLabel)}
-                            className="flex w-full items-center justify-between rounded-lg border border-dashed border-amber-300 bg-amber-50 px-2.5 py-1.5 text-left font-medium text-amber-800 hover:bg-amber-100"
-                          >
-                            <span className="truncate">{edge.targetLabel}</span>
-                            <span className="text-[10px]">+ Tạo</span>
-                          </button>
+                          <p className="text-[11px] leading-snug text-[var(--text-muted)]">
+                            Đăng nhập quyền Presenter hoặc Host để xuất bản trực tiếp lên Thư viện.
+                          </p>
                         )}
-                      </li>
-                    );
-                  })}
-                </ul>
-              )}
-            </section>
+                      </div>
 
-            {/* Backlinks */}
-            <section className="rounded-2xl border border-slate-200 bg-white p-4">
-              <h2 className="flex items-center gap-1.5 text-xs font-bold uppercase tracking-wide text-slate-700">
-                <ArrowLeftRight className="h-4 w-4 text-emerald-600" />
-                Backlinks ({backlinks.length})
-              </h2>
-              {backlinks.length === 0 ? (
-                <p className="mt-2 text-xs text-slate-400">Chưa có ghi chú nào trỏ về ghi chú này.</p>
+                      <div className="sm:col-span-2 lg:col-span-4">
+                        <label className="mb-1 block text-[11px] font-semibold text-[var(--text-primary)]">
+                          Tóm tắt ngắn (Summary)
+                        </label>
+                        <input
+                          type="text"
+                          value={publishSummary}
+                          onChange={(e) => setPublishSummary(e.target.value)}
+                          placeholder="Mô tả ngắn gọn nội dung khi xuất bản lên Thư viện bài viết..."
+                          className="h-9 w-full rounded-lg border border-[var(--border-hairline)] bg-[var(--bg-surface)] px-3 text-xs text-[var(--text-primary)] focus:border-[var(--accent-primary)] focus:outline-none"
+                        />
+                      </div>
+                    </div>
+                  ) : null}
+
+                  {/* Studio-grade TipTap WYSIWYG / Split / Unclipped Flow Preview */}
+                  {viewMode === "editor" ? (
+                    <TipTapMarkdownEditor
+                      documentKey={activeNote.id}
+                      value={activeNote.markdownContent}
+                      onChange={(nextMd) => handleFieldChange({ markdownContent: nextMd })}
+                    />
+                  ) : viewMode === "split" ? (
+                    <div className="grid gap-5 xl:grid-cols-2">
+                      <TipTapMarkdownEditor
+                        documentKey={activeNote.id}
+                        value={activeNote.markdownContent}
+                        onChange={(nextMd) => handleFieldChange({ markdownContent: nextMd })}
+                        defaultMode="markdown"
+                      />
+                      <div className="rounded-xl border border-[var(--border-hairline)] bg-[var(--bg-canvas)] p-6">
+                        <RichContentRenderer markdown={activeNote.markdownContent} downgradeH1 />
+                      </div>
+                    </div>
+                  ) : (
+                    <div className="mx-auto max-w-[72ch] py-4">
+                      <RichContentRenderer markdown={activeNote.markdownContent} downgradeH1 />
+                    </div>
+                  )}
+                </div>
               ) : (
-                <ul className="mt-2.5 space-y-2 text-xs">
-                  {backlinks.map((edge) => {
-                    const sourceNote = notes.find((n) => n.id === edge.sourceNoteId);
-                    return (
-                      <li key={edge.id} className="rounded-lg border border-slate-100 bg-slate-50 p-2.5">
-                        <button
-                          type="button"
-                          onClick={() => sourceNote && void selectNote(sourceNote)}
-                          className="font-semibold text-indigo-700 hover:underline"
-                        >
-                          {edge.sourceTitle}
-                        </button>
-                        <p className="mt-1 line-clamp-2 text-[11px] text-slate-500">
-                          {edge.contextSnippet}
-                        </p>
-                      </li>
-                    );
-                  })}
-                </ul>
+                <div className="py-16 text-center text-sm text-[var(--text-muted)]">
+                  Hãy chọn hoặc tạo một ghi chú mới để bắt đầu.
+                </div>
               )}
             </section>
 
-            {/* IndexedDB Store Telemetry */}
-            <section className="rounded-2xl border border-slate-200 bg-white p-4 text-xs">
-              <h2 className="flex items-center gap-1.5 font-bold uppercase tracking-wide text-slate-700">
-                <Database className="h-4 w-4 text-slate-500" />
-                IndexedDB Telemetry
-              </h2>
-              <dl className="mt-3 space-y-1.5 font-mono text-[11px]">
-                <div className="flex justify-between">
-                  <dt className="text-slate-500">vault_notes</dt>
-                  <dd className="font-bold text-slate-900">{stats.noteCount}</dd>
-                </div>
-                <div className="flex justify-between">
-                  <dt className="text-slate-500">wiki_links_index</dt>
-                  <dd className="font-bold text-slate-900">{stats.wikiLinkCount}</dd>
-                </div>
-                <div className="flex justify-between">
-                  <dt className="text-slate-500">crdt_yjs_updates</dt>
-                  <dd className="font-bold text-slate-900">{stats.crdtUpdateCount}</dd>
-                </div>
-              </dl>
-              {activeNote ? (
-                <p className="mt-3 truncate border-t border-slate-100 pt-2 font-mono text-[10px] text-slate-400">
-                  SHA-256: {activeNote.contentSha256.slice(0, 16)}
-                </p>
-              ) : null}
-            </section>
-          </aside>
-        </div>
-      )}
+            {/* Right Inspector */}
+            {showInspector ? (
+              <aside className="mt-4 w-full shrink-0 space-y-4 lg:mt-0 lg:ml-4 lg:w-72">
+                <section className="rounded-xl border border-[var(--border-hairline)] bg-[var(--bg-surface)] p-4">
+                  <h2 className="flex items-center gap-1.5 text-xs font-semibold uppercase tracking-wider text-[var(--text-muted)]">
+                    <Link2 className="h-4 w-4 text-[var(--accent-primary)]" />
+                    Liên kết đi ({outgoingLinks.length})
+                  </h2>
+                  {outgoingLinks.length === 0 ? (
+                    <p className="mt-2 text-xs text-[var(--text-muted)]">
+                      Dùng cú pháp <code className="rounded bg-[var(--bg-subtle)] px-1">[[Tên ghi chú]]</code> để liên kết hai chiều.
+                    </p>
+                  ) : (
+                    <ul className="mt-3 space-y-1.5 text-xs">
+                      {outgoingLinks.map((edge) => {
+                        const targetNote = noteKeyMap.get(edge.targetNormalized);
+                        return (
+                          <li key={edge.id}>
+                            {targetNote ? (
+                              <button
+                                type="button"
+                                onClick={() => selectNote(targetNote)}
+                                className="flex w-full items-center justify-between rounded-lg bg-[var(--accent-soft)] px-2.5 py-2 text-left font-medium text-[var(--accent-primary)] hover:opacity-90"
+                              >
+                                <span className="truncate">{edge.targetLabel}</span>
+                                <span className="text-[11px]">Mở →</span>
+                              </button>
+                            ) : (
+                              <button
+                                type="button"
+                                onClick={() => void handleCreateNote(edge.targetLabel)}
+                                className="flex w-full items-center justify-between rounded-lg border border-dashed border-amber-400/70 bg-amber-50 px-2.5 py-2 text-left font-medium text-amber-800 dark:bg-amber-950/40 dark:text-amber-300"
+                              >
+                                <span className="truncate">{edge.targetLabel}</span>
+                                <span className="text-[11px]">+ Tạo</span>
+                              </button>
+                            )}
+                          </li>
+                        );
+                      })}
+                    </ul>
+                  )}
+                </section>
+
+                <section className="rounded-xl border border-[var(--border-hairline)] bg-[var(--bg-surface)] p-4">
+                  <h2 className="flex items-center gap-1.5 text-xs font-semibold uppercase tracking-wider text-[var(--text-muted)]">
+                    <ArrowLeftRight className="h-4 w-4 text-[var(--accent-primary)]" />
+                    Liên kết ngược ({backlinks.length})
+                  </h2>
+                  {backlinks.length === 0 ? (
+                    <p className="mt-2 text-xs text-[var(--text-muted)]">
+                      Chưa có ghi chú nào trỏ về trang này.
+                    </p>
+                  ) : (
+                    <ul className="mt-3 space-y-2 text-xs">
+                      {backlinks.map((edge) => {
+                        const sourceNote = notes.find((n) => n.id === edge.sourceNoteId);
+                        return (
+                          <li
+                            key={edge.id}
+                            className="rounded-lg border border-[var(--border-hairline)] bg-[var(--bg-canvas)] p-2.5"
+                          >
+                            <button
+                              type="button"
+                              onClick={() => sourceNote && selectNote(sourceNote)}
+                              className="font-semibold text-[var(--accent-primary)] hover:underline"
+                            >
+                              {edge.sourceTitle}
+                            </button>
+                            <p className="mt-1 line-clamp-2 text-[11px] text-[var(--text-secondary)]">
+                              {edge.contextSnippet}
+                            </p>
+                          </li>
+                        );
+                      })}
+                    </ul>
+                  )}
+                </section>
+
+                <section className="rounded-xl border border-[var(--border-hairline)] bg-[var(--bg-surface)] p-4 text-xs">
+                  <h2 className="flex items-center gap-1.5 font-semibold uppercase tracking-wider text-[var(--text-muted)]">
+                    <Database className="h-4 w-4" />
+                    Thống kê kho cục bộ
+                  </h2>
+                  <dl className="mt-3 space-y-1.5 font-mono text-[11px]">
+                    <div className="flex justify-between">
+                      <dt className="text-[var(--text-muted)]">Ghi chú đã lưu</dt>
+                      <dd className="font-bold text-[var(--text-primary)]">{stats.noteCount}</dd>
+                    </div>
+                    <div className="flex justify-between">
+                      <dt className="text-[var(--text-muted)]">Liên kết đồ thị</dt>
+                      <dd className="font-bold text-[var(--text-primary)]">{stats.wikiLinkCount}</dd>
+                    </div>
+                  </dl>
+                </section>
+              </aside>
+            ) : null}
+          </div>
+        )}
+      </div>
     </div>
   );
 }
