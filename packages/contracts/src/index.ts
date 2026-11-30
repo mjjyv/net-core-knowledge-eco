@@ -1,6 +1,7 @@
 export * from "./enums";
 export * from "./common";
 export * from "./auth";
+export * from "./admin";
 export * from "./taxonomy";
 export * from "./articles";
 export * from "./sessions";

@@ -278,4 +278,48 @@ test.describe("The Ecosystem Web-Only MVP E2E & Security Suite (Phase 23)", () =
     await expect(firstLikeBtn).toHaveAttribute("aria-pressed", "true");
     await expect(firstLikeBtn).toContainText(String(beforeNum + 1));
   });
+
+  test("10. Admin Console Host-only access gate, KPIs, User status toggle & System Diagnostics", async ({
+    page
+  }) => {
+    // 1. Non-Host (Audience) cannot access /admin
+    await page.goto("/login");
+    await page.fill("#username", "user_demo");
+    await page.fill("#password", "User@123456");
+    await page.getByRole("button", { name: "Đăng nhập" }).click();
+    await expect(page).toHaveURL(/\/account/);
+
+    await page.goto("/admin");
+    await expect(page.getByTestId("admin-access-denied")).toBeVisible();
+
+    // 2. Logout and login as Host (admin_demo)
+    await page.getByRole("button", { name: "Đăng xuất" }).first().click();
+    await page.goto("/login");
+    await page.fill("#username", "admin_demo");
+    await page.fill("#password", "Admin@123456");
+    await page.getByRole("button", { name: "Đăng nhập" }).click();
+    await expect(page).toHaveURL(/\/account/);
+
+    await expect(page.getByTestId("nav-admin-link")).toBeVisible();
+    await page.getByTestId("nav-admin-link").click();
+    await expect(page).toHaveURL(/\/admin/);
+    await expect(page.getByRole("heading", { name: "Trung Tâm Quản Trị Hệ Thống" })).toBeVisible();
+
+    // 3. Users tab: toggle user_demo status off then restore on
+    await page.getByTestId("admin-tab-users").click();
+    const userRow = page.getByTestId("admin-user-row-user_demo");
+    await expect(userRow).toBeVisible();
+
+    const toggleBtn = page.getByTestId("toggle-status-user_demo");
+    await toggleBtn.click();
+    await expect(userRow).toContainText("Đã khóa");
+
+    await toggleBtn.click();
+    await expect(userRow).toContainText("Hoạt động");
+
+    // 4. System & DB tab
+    await page.getByTestId("admin-tab-system").click();
+    await expect(page.getByRole("heading", { name: "Chẩn đoán Cơ sở dữ liệu" })).toBeVisible();
+    await expect(page.getByText(/Migrations đã áp dụng/)).toBeVisible();
+  });
 });

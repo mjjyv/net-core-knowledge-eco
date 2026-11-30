@@ -79,4 +79,73 @@ public class UserService : IUserService
         var user = await _unitOfWork.Users.GetByIdAsync(id);
         return user == null ? null : _mapper.Map<UserResponseDto>(user);
     }
+
+    public async Task<UserResponseDto?> UpdateUserRoleAsync(
+        Guid targetUserId,
+        UserRole newRole,
+        Guid actorUserId,
+        CancellationToken cancellationToken = default)
+    {
+        if (targetUserId == actorUserId && newRole != UserRole.Host)
+        {
+            throw new InvalidOperationException("Không thể tự hạ quyền quản trị (Host) của chính mình.");
+        }
+
+        var user = await _unitOfWork.Users.GetByIdAsync(targetUserId, cancellationToken);
+        if (user == null || user.IsDeleted)
+        {
+            return null;
+        }
+
+        user.Role = newRole;
+        _unitOfWork.Users.Update(user);
+        await _unitOfWork.SaveChangesAsync(cancellationToken);
+
+        return _mapper.Map<UserResponseDto>(user);
+    }
+
+    public async Task<UserResponseDto?> UpdateUserStatusAsync(
+        Guid targetUserId,
+        bool isActive,
+        Guid actorUserId,
+        CancellationToken cancellationToken = default)
+    {
+        if (targetUserId == actorUserId && !isActive)
+        {
+            throw new InvalidOperationException("Không thể tự vô hiệu hóa tài khoản đang đăng nhập.");
+        }
+
+        var user = await _unitOfWork.Users.GetByIdAsync(targetUserId, cancellationToken);
+        if (user == null || user.IsDeleted)
+        {
+            return null;
+        }
+
+        user.IsActive = isActive;
+        _unitOfWork.Users.Update(user);
+        await _unitOfWork.SaveChangesAsync(cancellationToken);
+
+        return _mapper.Map<UserResponseDto>(user);
+    }
+
+    public async Task<bool> DeleteUserAsync(
+        Guid targetUserId,
+        Guid actorUserId,
+        CancellationToken cancellationToken = default)
+    {
+        if (targetUserId == actorUserId)
+        {
+            throw new InvalidOperationException("Không thể tự xóa tài khoản quản trị đang đăng nhập.");
+        }
+
+        var user = await _unitOfWork.Users.GetByIdAsync(targetUserId, cancellationToken);
+        if (user == null || user.IsDeleted)
+        {
+            return false;
+        }
+
+        _unitOfWork.Users.SoftDelete(user);
+        await _unitOfWork.SaveChangesAsync(cancellationToken);
+        return true;
+    }
 }

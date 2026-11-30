@@ -67,9 +67,28 @@ public class UserResponseDto
 {
     public Guid Id { get; set; }
     public string Username { get; set; } = string.Empty;
+    public string FullName { get; set; } = string.Empty;
     public string Email { get; set; } = string.Empty;
     public int Age { get; set; }
     public string? PhoneNumber { get; set; }
     public string Role { get; set; } = UserRole.Audience.ToString();
+    public bool IsActive { get; set; } = true;
     public DateTime CreatedAt { get; set; }
+}
+
+/// <summary>
+/// DTO quản trị viên (Host) cập nhật vai trò của người dùng.
+/// </summary>
+public class AdminUserUpdateRoleDto
+{
+    [Required(ErrorMessage = "Vai trò mới là bắt buộc.")]
+    public UserRole Role { get; set; }
+}
+
+/// <summary>
+/// DTO quản trị viên (Host) khóa hoặc kích hoạt tài khoản người dùng.
+/// </summary>
+public class AdminUserUpdateStatusDto
+{
+    public bool IsActive { get; set; }
 }

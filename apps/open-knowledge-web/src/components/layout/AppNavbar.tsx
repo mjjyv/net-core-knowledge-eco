@@ -52,6 +52,7 @@ export function AppNavbar() {
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
 
   const canAuthor = isAuthenticated && hasRole("Host", "Presenter");
+  const isHost = isAuthenticated && hasRole("Host");
 
   useEffect(() => {
     setMobileMenuOpen(false);
@@ -132,6 +133,21 @@ export function AppNavbar() {
                 >
                   <PenSquare className="hidden h-3.5 w-3.5 shrink-0 2xl:block" />
                   <span>Studio</span>
+                </Link>
+              ) : null}
+
+              {isHost ? (
+                <Link
+                  href="/admin"
+                  data-testid="nav-admin-link"
+                  className={`inline-flex shrink-0 items-center gap-1.5 rounded-lg px-2.5 py-2 text-[13px] font-medium whitespace-nowrap transition-colors ${
+                    isRouteActive(pathname, "/admin")
+                      ? "bg-[var(--accent-soft)] text-[var(--accent-primary)]"
+                      : "text-[var(--text-secondary)] hover:bg-[var(--bg-subtle)] hover:text-[var(--text-primary)]"
+                  }`}
+                >
+                  <ShieldCheck className="hidden h-3.5 w-3.5 shrink-0 2xl:block" />
+                  <span>Quản trị</span>
                 </Link>
               ) : null}
             </nav>
@@ -260,6 +276,20 @@ export function AppNavbar() {
                 >
                   <PenSquare className="h-4 w-4 shrink-0" />
                   <span>Studio Tác Giả</span>
+                </Link>
+              ) : null}
+
+              {isHost ? (
+                <Link
+                  href="/admin"
+                  className={`flex min-h-11 items-center gap-3 rounded-lg px-3.5 py-2.5 text-sm font-medium transition-colors ${
+                    isRouteActive(pathname, "/admin")
+                      ? "bg-[var(--accent-soft)] text-[var(--accent-primary)]"
+                      : "text-[var(--text-secondary)] hover:bg-[var(--bg-subtle)] hover:text-[var(--text-primary)]"
+                  }`}
+                >
+                  <ShieldCheck className="h-4 w-4 shrink-0" />
+                  <span>Trung Tâm Quản Trị</span>
                 </Link>
               ) : null}
 

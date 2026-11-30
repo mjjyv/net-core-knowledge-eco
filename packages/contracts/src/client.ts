@@ -1,4 +1,9 @@
 import type {
+  ConfigEnvironmentInfoDto,
+  ConfigOptionsReportDto,
+  DatabaseStatusReportDto
+} from "./admin";
+import type {
   ArticleBundleDto,
   ArticleCreateDto,
   ArticleDetailResponseDto,
@@ -405,6 +410,50 @@ export class EcosystemApiClient {
 
     getDownloadUrl: (fileName: string) =>
       `${this.baseUrl}/api/v1/files/${encodeURIComponent(fileName)}`
+  };
+
+  public readonly users = {
+    getAll: (options?: RequestOptions) =>
+      this.request<UserResponseDto[]>("GET", "/api/v1/users", undefined, options),
+
+    getById: (id: string, options?: RequestOptions) =>
+      this.request<UserResponseDto>("GET", `/api/v1/users/${encodeURIComponent(id)}`, undefined, options),
+
+    updateRole: (id: string, role: number, options?: RequestOptions) =>
+      this.request<UserResponseDto>(
+        "PATCH",
+        `/api/v1/users/${encodeURIComponent(id)}/role`,
+        { role },
+        options
+      ),
+
+    updateStatus: (id: string, isActive: boolean, options?: RequestOptions) =>
+      this.request<UserResponseDto>(
+        "PATCH",
+        `/api/v1/users/${encodeURIComponent(id)}/status`,
+        { isActive },
+        options
+      ),
+
+    remove: (id: string, options?: RequestOptions) =>
+      this.requestVoid("DELETE", `/api/v1/users/${encodeURIComponent(id)}`, undefined, options)
+  };
+
+  public readonly admin = {
+    getDatabaseStatus: (options?: RequestOptions) =>
+      this.request<DatabaseStatusReportDto>("GET", "/api/v1/diagnostics/database", undefined, {
+        ...options,
+        skipAuth: true
+      }),
+
+    getEnvironmentInfo: (options?: RequestOptions) =>
+      this.request<ConfigEnvironmentInfoDto>("GET", "/api/v1/config/environment", undefined, {
+        ...options,
+        skipAuth: true
+      }),
+
+    getOptionsReport: (options?: RequestOptions) =>
+      this.request<ConfigOptionsReportDto>("GET", "/api/v1/config/options", undefined, options)
   };
 
   private async request<T>(

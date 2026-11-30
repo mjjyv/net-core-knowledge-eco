@@ -25,10 +25,12 @@ export interface LogoutRequestDto {
 export interface UserResponseDto {
   id: string;
   username: string;
+  fullName?: string;
   email: string;
   age: number;
   phoneNumber?: string | null;
   role: UserRoleName | string;
+  isActive?: boolean;
   createdAt: string;
 }
 

@@ -1,3 +1,4 @@
+using System.Security.Claims;
 using Ecosystem.Application.Common;
 using Ecosystem.Application.DTOs;
 using Ecosystem.Application.Interfaces;
@@ -100,5 +101,109 @@ public class UsersController : ControllerBase
         }
 
         return Ok(ApiResponse<UserResponseDto>.Ok(user, "Lấy thông tin người dùng thành công."));
+    }
+
+    /// <summary>
+    /// Cập nhật vai trò (Host / Presenter / Audience) cho một tài khoản (chỉ Host).
+    /// </summary>
+    [HttpPatch("{id:guid}/role")]
+    [Authorize(Roles = AuthConstants.Roles.Host)]
+    [ProducesResponseType(typeof(ApiResponse<UserResponseDto>), StatusCodes.Status200OK)]
+    [ProducesResponseType(typeof(ProblemDetails), StatusCodes.Status404NotFound)]
+    [ProducesResponseType(typeof(ProblemDetails), StatusCodes.Status409Conflict)]
+    public async Task<ActionResult<ApiResponse<UserResponseDto>>> UpdateRole(
+        [FromRoute] Guid id,
+        [FromBody] AdminUserUpdateRoleDto dto,
+        CancellationToken cancellationToken = default)
+    {
+        try
+        {
+            var updated = await _userService.UpdateUserRoleAsync(id, dto.Role, GetActorUserId(), cancellationToken);
+            if (updated == null)
+            {
+                return NotFound(CreateProblemDetails(StatusCodes.Status404NotFound, "Không tìm thấy người dùng", $"Không tìm thấy người dùng với Id '{id}'."));
+            }
+
+            return Ok(ApiResponse<UserResponseDto>.Ok(updated, "Cập nhật vai trò người dùng thành công."));
+        }
+        catch (InvalidOperationException ex)
+        {
+            return Conflict(CreateProblemDetails(StatusCodes.Status409Conflict, "Thao tác không hợp lệ", ex.Message));
+        }
+    }
+
+    /// <summary>
+    /// Kích hoạt hoặc khóa tài khoản người dùng (chỉ Host).
+    /// </summary>
+    [HttpPatch("{id:guid}/status")]
+    [Authorize(Roles = AuthConstants.Roles.Host)]
+    [ProducesResponseType(typeof(ApiResponse<UserResponseDto>), StatusCodes.Status200OK)]
+    [ProducesResponseType(typeof(ProblemDetails), StatusCodes.Status404NotFound)]
+    [ProducesResponseType(typeof(ProblemDetails), StatusCodes.Status409Conflict)]
+    public async Task<ActionResult<ApiResponse<UserResponseDto>>> UpdateStatus(
+        [FromRoute] Guid id,
+        [FromBody] AdminUserUpdateStatusDto dto,
+        CancellationToken cancellationToken = default)
+    {
+        try
+        {
+            var updated = await _userService.UpdateUserStatusAsync(id, dto.IsActive, GetActorUserId(), cancellationToken);
+            if (updated == null)
+            {
+                return NotFound(CreateProblemDetails(StatusCodes.Status404NotFound, "Không tìm thấy người dùng", $"Không tìm thấy người dùng với Id '{id}'."));
+            }
+
+            return Ok(ApiResponse<UserResponseDto>.Ok(updated, dto.IsActive ? "Đã kích hoạt tài khoản." : "Đã khóa tài khoản."));
+        }
+        catch (InvalidOperationException ex)
+        {
+            return Conflict(CreateProblemDetails(StatusCodes.Status409Conflict, "Thao tác không hợp lệ", ex.Message));
+        }
+    }
+
+    /// <summary>
+    /// Xóa mềm tài khoản người dùng (chỉ Host).
+    /// </summary>
+    [HttpDelete("{id:guid}")]
+    [Authorize(Roles = AuthConstants.Roles.Host)]
+    [ProducesResponseType(StatusCodes.Status204NoContent)]
+    [ProducesResponseType(typeof(ProblemDetails), StatusCodes.Status404NotFound)]
+    [ProducesResponseType(typeof(ProblemDetails), StatusCodes.Status409Conflict)]
+    public async Task<IActionResult> Delete(
+        [FromRoute] Guid id,
+        CancellationToken cancellationToken = default)
+    {
+        try
+        {
+            var deleted = await _userService.DeleteUserAsync(id, GetActorUserId(), cancellationToken);
+            if (!deleted)
+            {
+                return NotFound(CreateProblemDetails(StatusCodes.Status404NotFound, "Không tìm thấy người dùng", $"Không tìm thấy người dùng với Id '{id}'."));
+            }
+
+            return NoContent();
+        }
+        catch (InvalidOperationException ex)
+        {
+            return Conflict(CreateProblemDetails(StatusCodes.Status409Conflict, "Thao tác không hợp lệ", ex.Message));
+        }
+    }
+
+    private Guid GetActorUserId()
+    {
+        var raw = User?.FindFirstValue(ClaimTypes.NameIdentifier) ?? User?.FindFirstValue("sub");
+        return Guid.TryParse(raw, out var id) ? id : Guid.Empty;
+    }
+
+    private ProblemDetails CreateProblemDetails(int statusCode, string title, string detail)
+    {
+        return new ProblemDetails
+        {
+            Type = $"https://httpstatuses.com/{statusCode}",
+            Title = title,
+            Status = statusCode,
+            Detail = detail,
+            Instance = HttpContext?.Request?.Path ?? "/api/v1/users"
+        };
     }
 }

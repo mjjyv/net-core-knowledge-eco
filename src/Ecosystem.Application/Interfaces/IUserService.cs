@@ -1,4 +1,5 @@
 using Ecosystem.Application.DTOs;
+using Ecosystem.Domain.Enums;
 
 namespace Ecosystem.Application.Interfaces;
 
@@ -21,4 +22,19 @@ public interface IUserService
     /// Lấy thông tin người dùng theo Id.
     /// </summary>
     Task<UserResponseDto?> GetUserByIdAsync(Guid id);
+
+    /// <summary>
+    /// Cập nhật vai trò người dùng (chỉ dành cho Host, chặn tự hạ quyền chính mình).
+    /// </summary>
+    Task<UserResponseDto?> UpdateUserRoleAsync(Guid targetUserId, UserRole newRole, Guid actorUserId, CancellationToken cancellationToken = default);
+
+    /// <summary>
+    /// Kích hoạt hoặc khóa tài khoản người dùng (chỉ dành cho Host, chặn tự khóa chính mình).
+    /// </summary>
+    Task<UserResponseDto?> UpdateUserStatusAsync(Guid targetUserId, bool isActive, Guid actorUserId, CancellationToken cancellationToken = default);
+
+    /// <summary>
+    /// Xóa mềm tài khoản người dùng (chỉ dành cho Host, chặn tự xóa chính mình).
+    /// </summary>
+    Task<bool> DeleteUserAsync(Guid targetUserId, Guid actorUserId, CancellationToken cancellationToken = default);
 }
