@@ -9,6 +9,7 @@ import {
   LogIn,
   LogOut,
   Menu,
+  Network,
   PenSquare,
   Radio,
   ShieldCheck,
@@ -27,6 +28,7 @@ const NAV_ITEMS = [
   { href: "/articles", label: "Bài viết", icon: FileText },
   { href: "/workspace", label: "Workspace", icon: HardDrive },
   { href: "/classroom", label: "Phòng học", icon: Radio },
+  { href: "/architecture", label: "Kiến trúc", icon: Network },
   { href: "/playground", label: "Playground", icon: Code2 }
 ];
 

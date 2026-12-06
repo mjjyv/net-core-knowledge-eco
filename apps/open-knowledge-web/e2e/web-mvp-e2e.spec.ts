@@ -371,4 +371,36 @@ test.describe("The Ecosystem Web-Only MVP E2E & Security Suite (Phase 23)", () =
     await expect(page.getByTestId("room-passcode-badge")).toContainText("SECRET26");
     await expect(page.getByTestId("active-learners-count")).toContainText("đang học");
   });
+
+  test("10. Interactive Architecture Explorer (/architecture) matrix, Focus+Context & Playback", async ({ page }) => {
+    await page.setViewportSize({ width: 1280, height: 800 });
+    await page.goto("/architecture");
+
+    await expect(page.getByRole("heading", { level: 1, name: /Kiến Trúc Backend The Ecosystem/i })).toBeVisible();
+    expect(await page.locator("h1").count()).toBe(1);
+
+    const overflow = await page.evaluate(
+      () => document.documentElement.scrollWidth > window.innerWidth
+    );
+    expect(overflow).toBe(false);
+
+    // Switch between Use Cases and Sequence Flows tabs
+    await page.getByTestId("arch-tab-sequences").click();
+    await page.getByTestId("arch-flow-seq_token_reuse").click();
+    await expect(page.getByTestId("arch-playback-bar")).toBeVisible();
+    await expect(page.getByTestId("arch-playback-bar")).toContainText("SEQ-02");
+    await expect(page.getByTestId("arch-playback-bar")).toContainText("Bước 1/");
+
+    // Step forward via Next button
+    await page.getByRole("button", { name: "Bước tiếp theo" }).click();
+    await expect(page.getByTestId("arch-playback-bar")).toContainText("Bước 2/");
+
+    // Reset with Escape key
+    await page.keyboard.press("Escape");
+    await expect(page.getByTestId("arch-playback-bar")).toHaveCount(0);
+
+    // Toggle Static Dependencies (DIP) mode
+    await page.getByTestId("arch-mode-static").click();
+    await page.getByTestId("arch-mode-runtime").click();
+  });
 });
