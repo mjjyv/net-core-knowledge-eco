@@ -163,7 +163,6 @@ public class ArticlesController : ControllerBase
     /// Xuất bản gói dữ liệu tự chứa ecosystem://bundle phục vụ đồng bộ Desktop PKM (Phase 14).
     /// </summary>
     /// <param name="id">Mã định danh GUID của bài viết.</param>
-    /// <param name="trackView">Có tính lượt xem hay không (mặc định true, chống đếm trùng 15 phút).</param>
     /// <param name="cancellationToken">Token hủy bất đồng bộ.</param>
     /// <returns>Gói dữ liệu ArticleBundleDto gồm Markdown, CategoryPath, Tags và Attachments.</returns>
     /// <response code="200">Xuất bản gói đồng bộ thành công.</response>

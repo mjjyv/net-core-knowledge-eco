@@ -28,6 +28,20 @@ builder.Services.AddHostedService<ClassroomSessionSweeperService>();
 
 var app = builder.Build();
 
+// Chế độ CLI tiện ích: nạp 500 bài viết mẫu theo hệ thống phân loại docs/topic.txt rồi thoát an toàn
+if (args.Any(a => string.Equals(a, "--seed-catalog-500", StringComparison.OrdinalIgnoreCase)))
+{
+    using var seedScope = app.Services.CreateScope();
+    var seedDb = seedScope.ServiceProvider.GetRequiredService<ApplicationDbContext>();
+    await seedDb.Database.MigrateAsync();
+    var summary = await KnowledgeCatalogSeeder.SeedCatalog500Async(seedDb);
+    Console.WriteLine(
+        $"[SeedCatalog500] Hoàn tất: +{summary.TopicsAdded} Topics, +{summary.AspectsAdded} Aspects, " +
+        $"+{summary.CategoriesAdded} Categories, +{summary.ArticlesAdded} Articles " +
+        $"(Tổng bài viết catalog: {summary.TotalCatalogArticles}).");
+    return;
+}
+
 var features = app.Services.GetRequiredService<IOptions<EcosystemFeaturesOptions>>().Value;
 
 // 2. Cấu hình HTTP Request Pipeline (Middleware Architecture)
@@ -83,7 +97,7 @@ app.MapGet("/health", () => Results.Ok(ApiResponse<object>.Ok(new
 {
     status = "Healthy",
     service = "TheEcosystem.WebAPI",
-    phase = "Phase 17B: Background YouTube Ingestion & Export ZIP Fallback",
+    phase = "Phase 23+: Web-Only MVP & Full-Stack Expansion",
     environment = app.Environment.EnvironmentName,
     serverTimeUtc = DateTime.UtcNow
 }, "Hệ thống đang hoạt động bình thường.")))

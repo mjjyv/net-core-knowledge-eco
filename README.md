@@ -49,8 +49,7 @@ theEcosystem/
 │   └── Ecosystem.WebAPI/           # Controllers, Middleware, Program.cs
 │
 ├── tests/                          # Backend Unit & Integration Tests
-│   ├── Ecosystem.UnitTests/
-│   └── Ecosystem.IntegrationTests/
+│   └── Ecosystem.UnitTests/        # xUnit, Moq, FluentAssertions & WebApplicationFactory Integration Tests
 │
 ├── packages/                       # Shared TypeScript Packages
 │   ├── contracts/                  # DTOs & EcosystemApiClient

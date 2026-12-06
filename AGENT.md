@@ -62,8 +62,7 @@ theEcosystem/
 │   ├── Ecosystem.Infrastructure/   # EF Core DbContext, Migrations, SignalR Hubs, Identity, Files
 │   └── Ecosystem.WebAPI/           # Controllers, Middleware, Program.cs
 ├── tests/
-│   ├── Ecosystem.UnitTests/        # xUnit + Moq + FluentAssertions + Schema/AutoMapper tests
-│   └── Ecosystem.IntegrationTests/ # WebApplicationFactory Integration Tests
+│   └── Ecosystem.UnitTests/        # xUnit + Moq + FluentAssertions + WebApplicationFactory Integration Tests
 ├── packages/
 │   ├── contracts/                  # TypeScript API DTOs & EcosystemApiClient
 │   ├── pkm-core/                   # Per-user IndexedDB Local-First Vault & Wiki-links
