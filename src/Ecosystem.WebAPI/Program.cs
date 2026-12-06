@@ -20,7 +20,8 @@ builder.Services.AddSwaggerDocumentation();
 builder.Services.AddApplicationServices();
 builder.Services.AddLifetimeDemonstrationServices();
 builder.Services.AddInfrastructureServices(builder.Configuration);
-builder.Services.AddJwtAuthentication(builder.Configuration);
+builder.Services.AddJwtAuthentication(builder.Configuration, builder.Environment);
+builder.Services.AddSecurityHardeningServices(builder.Configuration);
 builder.Services.AddRealtimeServices();
 builder.Services.AddIngestionServices();
 builder.Services.AddMemoryCache();
@@ -45,6 +46,7 @@ if (args.Any(a => string.Equals(a, "--seed-catalog-500", StringComparison.Ordina
 var features = app.Services.GetRequiredService<IOptions<EcosystemFeaturesOptions>>().Value;
 
 // 2. Cấu hình HTTP Request Pipeline (Middleware Architecture)
+app.UseForwardedHeaders();
 app.UseCustomMiddlewares();
 app.UseResponseCompression();
 
@@ -80,8 +82,11 @@ if (app.Environment.IsDevelopment() || features.EnableAutoMigration)
 
 app.UseHttpsRedirection();
 
+app.UseRouting();
+
 // CORS phải đứng trước UseAuthentication & UseAuthorization để xử lý Preflight OPTIONS (Buổi 13)
 app.UseCors(CorsOptions.PolicyName);
+app.UseRateLimiter();
 
 // Thứ tự Middleware bắt buộc: Authentication phải đứng trước Authorization (Buổi 8)
 app.UseAuthentication();

@@ -4,6 +4,7 @@ using Ecosystem.Application.Interfaces;
 using Ecosystem.Domain.Common;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
+using Microsoft.AspNetCore.RateLimiting;
 
 namespace Ecosystem.WebAPI.Controllers;
 
@@ -40,6 +41,7 @@ public class FilesController : ControllerBase
     /// </summary>
     [HttpPost("upload")]
     [Authorize]
+    [EnableRateLimiting(RateLimitingOptions.UploadPolicyName)]
     [Consumes("multipart/form-data")]
     [ProducesResponseType(typeof(ApiResponse<FileUploadResultDto>), StatusCodes.Status201Created)]
     [ProducesResponseType(typeof(ProblemDetails), StatusCodes.Status400BadRequest)]
@@ -95,6 +97,7 @@ public class FilesController : ControllerBase
     /// </summary>
     [HttpPost("upload-multiple")]
     [Authorize]
+    [EnableRateLimiting(RateLimitingOptions.UploadPolicyName)]
     [Consumes("multipart/form-data")]
     [ProducesResponseType(typeof(ApiResponse<MultiFileUploadResultDto>), StatusCodes.Status200OK)]
     [ProducesResponseType(typeof(ProblemDetails), StatusCodes.Status400BadRequest)]

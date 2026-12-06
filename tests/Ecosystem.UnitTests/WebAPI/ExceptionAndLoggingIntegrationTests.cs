@@ -78,6 +78,7 @@ public class ExceptionAndLoggingIntegrationTests : IClassFixture<ObservabilityWe
         {
             builder.UseEnvironment("Production");
             builder.UseSetting("EcosystemFeatures:EnableAutoMigration", "false");
+            builder.UseSetting("JwtSettings:SecretKey", "Prod_Integration_Test_Strong_Random_Secret_Key_9fK2xP8qLm7vR4wZ1!");
         });
         using var prodClient = prodFactory.CreateClient();
         using var request = new HttpRequestMessage(HttpMethod.Get, "/api/v1/diagnostics/error-demo");

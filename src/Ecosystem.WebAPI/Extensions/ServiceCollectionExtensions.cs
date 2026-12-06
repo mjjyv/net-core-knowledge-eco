@@ -1,6 +1,7 @@
 using System.Reflection;
 using System.Security.Claims;
 using System.Text;
+using System.Threading.RateLimiting;
 using Ecosystem.Application.Common;
 using Ecosystem.Application.Interfaces;
 using Ecosystem.Application.Mappings;
@@ -12,7 +13,10 @@ using Ecosystem.WebAPI.Services;
 using Microsoft.AspNetCore.Authentication.JwtBearer;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Http.Features;
+using Microsoft.AspNetCore.HttpOverrides;
 using Microsoft.AspNetCore.Mvc;
+using Microsoft.AspNetCore.RateLimiting;
+using Microsoft.Extensions.Options;
 using Microsoft.IdentityModel.Tokens;
 using Microsoft.OpenApi.Models;
 
@@ -106,7 +110,10 @@ public static class ServiceCollectionExtensions
     /// <summary>
     /// Cấu hình xác thực JWT Bearer Authentication và hệ thống Authorization đa lớp Roles / Claims / Policies (Buổi 8 &amp; Buổi 9).
     /// </summary>
-    public static IServiceCollection AddJwtAuthentication(this IServiceCollection services, IConfiguration configuration)
+    public static IServiceCollection AddJwtAuthentication(
+        this IServiceCollection services,
+        IConfiguration configuration,
+        IHostEnvironment? environment = null)
     {
         var jwtSection = configuration.GetSection(JwtSettings.SectionName);
         services.Configure<JwtSettings>(jwtSection);
@@ -115,6 +122,13 @@ public static class ServiceCollectionExtensions
         if (string.IsNullOrWhiteSpace(jwtSettings.SecretKey) || Encoding.UTF8.GetByteCount(jwtSettings.SecretKey) < 32)
         {
             throw new InvalidOperationException("Cấu hình JwtSettings:SecretKey bị thiếu hoặc nhỏ hơn 32 bytes (256 bit).");
+        }
+
+        if (environment?.IsProduction() == true && IsWeakOrPlaceholderSecret(jwtSettings.SecretKey))
+        {
+            throw new InvalidOperationException(
+                "Cấu hình JwtSettings:SecretKey trong môi trường Production không được sử dụng khóa placeholder mặc định. " +
+                "Vui lòng thiết lập biến môi trường JwtSettings__SecretKey bằng chuỗi ngẫu nhiên bảo mật (>= 32 bytes).");
         }
 
         var keyBytes = Encoding.UTF8.GetBytes(jwtSettings.SecretKey);
@@ -309,6 +323,11 @@ public static class ServiceCollectionExtensions
             .ValidateDataAnnotations()
             .ValidateOnStart();
 
+        services.AddOptions<RateLimitingOptions>()
+            .Bind(configuration.GetSection(RateLimitingOptions.SectionName))
+            .ValidateDataAnnotations()
+            .ValidateOnStart();
+
         services.Configure<FormOptions>(options =>
         {
             options.MultipartBodyLengthLimit = 20 * 1024 * 1024;
@@ -393,5 +412,129 @@ public static class ServiceCollectionExtensions
         services.AddHostedService<YouTubeIngestionWorker>();
 
         return services;
+    }
+
+    /// <summary>
+    /// Đăng ký gói gia cố bảo mật khi công khai ra Internet (www): ForwardedHeaders và ASP.NET Core Rate Limiting
+    /// phân vùng theo IP với phản hồi lỗi chuẩn RFC 7807 ProblemDetails (429 Too Many Requests).
+    /// </summary>
+    public static IServiceCollection AddSecurityHardeningServices(
+        this IServiceCollection services,
+        IConfiguration configuration)
+    {
+        services.Configure<ForwardedHeadersOptions>(options =>
+        {
+            options.ForwardedHeaders = ForwardedHeaders.XForwardedFor | ForwardedHeaders.XForwardedProto;
+            options.ForwardLimit = 2;
+        });
+
+        services.AddRateLimiter(options =>
+        {
+            options.RejectionStatusCode = StatusCodes.Status429TooManyRequests;
+            options.OnRejected = async (context, cancellationToken) =>
+            {
+                var retryAfterSeconds = 60;
+                if (context.Lease.TryGetMetadata(MetadataName.RetryAfter, out var retryAfter))
+                {
+                    retryAfterSeconds = Math.Max(1, (int)Math.Ceiling(retryAfter.TotalSeconds));
+                }
+
+                context.HttpContext.Response.Headers["Retry-After"] = retryAfterSeconds.ToString();
+                context.HttpContext.Response.StatusCode = StatusCodes.Status429TooManyRequests;
+
+                var problem = new ProblemDetails
+                {
+                    Status = StatusCodes.Status429TooManyRequests,
+                    Title = "Vượt quá giới hạn tần suất yêu cầu (Too Many Requests)",
+                    Detail = $"Bạn đã gửi quá nhiều yêu cầu trong thời gian ngắn. Vui lòng thử lại sau {retryAfterSeconds} giây.",
+                    Instance = context.HttpContext.Request.Path
+                };
+                problem.Extensions["traceId"] = context.HttpContext.TraceIdentifier;
+                problem.Extensions["retryAfterSeconds"] = retryAfterSeconds;
+
+                await context.HttpContext.Response.WriteAsJsonAsync(
+                    problem,
+                    options: null,
+                    contentType: "application/problem+json; charset=utf-8",
+                    cancellationToken: cancellationToken);
+            };
+
+            options.GlobalLimiter = PartitionedRateLimiter.Create<HttpContext, string>(httpContext =>
+            {
+                var rateOptions = httpContext.RequestServices.GetRequiredService<IOptions<RateLimitingOptions>>().Value;
+                if (!rateOptions.Enabled)
+                {
+                    return RateLimitPartition.GetNoLimiter("disabled");
+                }
+
+                var key = ResolveClientPartitionKey(httpContext);
+                return RateLimitPartition.GetFixedWindowLimiter(
+                    partitionKey: $"global:{key}",
+                    factory: _ => new FixedWindowRateLimiterOptions
+                    {
+                        PermitLimit = rateOptions.GlobalPermitLimit,
+                        Window = TimeSpan.FromSeconds(rateOptions.GlobalWindowSeconds),
+                        QueueProcessingOrder = QueueProcessingOrder.OldestFirst,
+                        QueueLimit = 0,
+                        AutoReplenishment = true
+                    });
+            });
+
+            options.AddPolicy(RateLimitingOptions.AuthPolicyName, httpContext =>
+            {
+                var rateOptions = httpContext.RequestServices.GetRequiredService<IOptions<RateLimitingOptions>>().Value;
+                if (!rateOptions.Enabled)
+                {
+                    return RateLimitPartition.GetNoLimiter("disabled");
+                }
+
+                var key = ResolveClientPartitionKey(httpContext);
+                return RateLimitPartition.GetFixedWindowLimiter(
+                    partitionKey: $"auth:{key}",
+                    factory: _ => new FixedWindowRateLimiterOptions
+                    {
+                        PermitLimit = rateOptions.AuthPermitLimit,
+                        Window = TimeSpan.FromSeconds(rateOptions.AuthWindowSeconds),
+                        QueueProcessingOrder = QueueProcessingOrder.OldestFirst,
+                        QueueLimit = 0,
+                        AutoReplenishment = true
+                    });
+            });
+
+            options.AddPolicy(RateLimitingOptions.UploadPolicyName, httpContext =>
+            {
+                var rateOptions = httpContext.RequestServices.GetRequiredService<IOptions<RateLimitingOptions>>().Value;
+                if (!rateOptions.Enabled)
+                {
+                    return RateLimitPartition.GetNoLimiter("disabled");
+                }
+
+                var key = ResolveClientPartitionKey(httpContext);
+                return RateLimitPartition.GetFixedWindowLimiter(
+                    partitionKey: $"upload:{key}",
+                    factory: _ => new FixedWindowRateLimiterOptions
+                    {
+                        PermitLimit = rateOptions.UploadPermitLimit,
+                        Window = TimeSpan.FromSeconds(rateOptions.UploadWindowSeconds),
+                        QueueProcessingOrder = QueueProcessingOrder.OldestFirst,
+                        QueueLimit = 0,
+                        AutoReplenishment = true
+                    });
+            });
+        });
+
+        return services;
+    }
+
+    private static string ResolveClientPartitionKey(HttpContext context)
+    {
+        return context.Connection.RemoteIpAddress?.ToString() ?? "local-unknown";
+    }
+
+    private static bool IsWeakOrPlaceholderSecret(string secretKey)
+    {
+        return secretKey.Contains("Placeholder", StringComparison.OrdinalIgnoreCase)
+               || secretKey.Contains("Change_In_Prod", StringComparison.OrdinalIgnoreCase)
+               || secretKey.Contains("Default_Secret", StringComparison.OrdinalIgnoreCase);
     }
 }

@@ -255,6 +255,7 @@ public class FilesAndConfigIntegrationTests : IClassFixture<FilesAndConfigWebApp
         {
             builder.UseEnvironment("Production");
             builder.UseSetting("EcosystemFeatures:EnableAutoMigration", "false");
+            builder.UseSetting("JwtSettings:SecretKey", "Prod_Integration_Test_Strong_Random_Secret_Key_9fK2xP8qLm7vR4wZ1!");
         });
 
         using var prodClient = prodFactory.CreateClient();

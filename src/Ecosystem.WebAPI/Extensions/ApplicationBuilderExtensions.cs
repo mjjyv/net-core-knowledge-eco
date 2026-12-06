@@ -16,10 +16,13 @@ public static class ApplicationBuilderExtensions
         // 1. Bắt ngoại lệ tập trung (ở đầu pipeline để bảo vệ mọi middleware tiếp theo)
         app.UseMiddleware<GlobalExceptionMiddleware>();
 
-        // 2. Thiết lập RequestId Scope và ghi Structured Log cho Request/Response
+        // 2. Gắn OWASP Security Headers cho mọi phản hồi HTTP
+        app.UseMiddleware<SecurityHeadersMiddleware>();
+
+        // 3. Thiết lập RequestId Scope và ghi Structured Log cho Request/Response
         app.UseMiddleware<RequestLoggingMiddleware>();
 
-        // 3. Đo thời gian đáp ứng (try-finally) và cảnh báo LogWarning khi vượt ngưỡng
+        // 4. Đo thời gian đáp ứng (try-finally) và cảnh báo LogWarning khi vượt ngưỡng
         app.UseMiddleware<RequestTimingMiddleware>();
 
         return app;
