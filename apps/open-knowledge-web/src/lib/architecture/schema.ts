@@ -90,6 +90,8 @@ export interface FlowStep {
   order: number;
   edgeId: string;
   action: string;
+  /** Giải thích bằng ngôn ngữ dễ hiểu cho người mới: bước này gọi để làm gì và vì sao cần tách như vậy. */
+  beginnerNote: string;
   payload?: string;
 }
 

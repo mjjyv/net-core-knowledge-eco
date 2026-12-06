@@ -186,7 +186,7 @@ export function AppNavbar() {
                   className="inline-flex h-10 shrink-0 items-center gap-1.5 rounded-lg border border-[var(--border-hairline)] bg-[var(--bg-surface)] px-2.5 text-[13px] font-medium whitespace-nowrap text-[var(--text-secondary)] transition-colors hover:border-rose-300 hover:bg-rose-50 hover:text-rose-700 dark:hover:border-rose-800 dark:hover:bg-rose-950/60 dark:hover:text-rose-300"
                 >
                   <LogOut className="h-4 w-4 shrink-0" />
-                  <span className="hidden lg:inline">Đăng xuất</span>
+                  <span className="hidden xl:inline">Đăng xuất</span>
                 </button>
               </div>
             ) : (

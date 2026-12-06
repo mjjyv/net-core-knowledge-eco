@@ -1,7 +1,7 @@
 import type { ArchitectureDataset } from "./schema";
 
 export const ARCHITECTURE_DATASET: ArchitectureDataset = {
-  version: "2.0.0",
+  version: "2.1.0",
   title: "The Ecosystem — Clean Architecture × 7 MECE Vertical Aspects",
   layers: [
     {
@@ -769,11 +769,10 @@ export const ARCHITECTURE_DATASET: ArchitectureDataset = {
   ],
   edges: [
     // ==================== RUNTIME EDGES ====================
-    // Cross-cutting intercepts
     { id: "e_cc_pipe_rate", source: "cc_pipeline", target: "cc_ratelimit", relation: "intercepts", direction: "runtime", label: "Middleware → Guard", crossCutting: true },
-    { id: "e_cc_rate_auth", source: "cc_ratelimit", target: "ctrl_auth", relation: "guards", direction: "runtime", label: "Auth RateLimit (15/m)", crossCutting: true },
+    { id: "e_cc_rate_auth", source: "cc_ratelimit", target: "ctrl_auth", relation: "guards", direction: "runtime", label: "Auth RateLimit / JWT", crossCutting: true },
     { id: "e_cc_rate_articles", source: "cc_ratelimit", target: "ctrl_articles", relation: "guards", direction: "runtime", label: "JWT + OwnerOrHost", crossCutting: true },
-    { id: "e_cc_rate_files", source: "cc_ratelimit", target: "ctrl_files", relation: "guards", direction: "runtime", label: "Upload RateLimit", crossCutting: true },
+    { id: "e_cc_rate_files", source: "cc_ratelimit", target: "ctrl_files", relation: "guards", direction: "runtime", label: "Upload RateLimit / JWT", crossCutting: true },
     { id: "e_cc_rate_sessions", source: "cc_ratelimit", target: "ctrl_sessions", relation: "guards", direction: "runtime", label: "JWT Policy", crossCutting: true },
     { id: "e_cc_rate_hub", source: "cc_ratelimit", target: "hub_realtime", relation: "guards", direction: "runtime", label: "JWT ?access_token", crossCutting: true },
     { id: "e_cc_rate_users", source: "cc_ratelimit", target: "ctrl_users", relation: "guards", direction: "runtime", label: "RequireHost", crossCutting: true },
@@ -785,7 +784,7 @@ export const ARCHITECTURE_DATASET: ArchitectureDataset = {
     { id: "e_auth_svc_sec", source: "svc_auth", target: "infra_security", relation: "delegates", direction: "runtime", label: "BCrypt + JWT" },
     { id: "e_auth_svc_repo", source: "svc_auth", target: "repo_users", relation: "persists", direction: "runtime", label: "User & RefreshToken" },
     { id: "e_users_svc_repo", source: "svc_users", target: "repo_users", relation: "persists", direction: "runtime", label: "Update Role/Active" },
-    { id: "e_auth_svc_dom", source: "svc_auth", target: "dom_user", relation: "invokes", direction: "runtime", label: "Tạo User/Token" },
+    { id: "e_auth_svc_dom", source: "svc_auth", target: "dom_user", relation: "invokes", direction: "runtime", label: "Tạo / Xác thực User" },
     { id: "e_repo_users_db", source: "repo_users", target: "cc_dbcontext", relation: "persists", direction: "runtime", label: "Transaction Commit", crossCutting: true },
 
     // V2 Taxonomy runtime
@@ -804,7 +803,7 @@ export const ARCHITECTURE_DATASET: ArchitectureDataset = {
     { id: "e_repo_art_db", source: "repo_articles", target: "cc_dbcontext", relation: "persists", direction: "runtime", label: "SaveChanges + SplitQuery", crossCutting: true },
 
     // V4 Ingestion runtime
-    { id: "e_ing_ctrl_queue", source: "ctrl_ingestion", target: "infra_youtube", relation: "enqueues", direction: "runtime", label: "Channel.WriteAsync (202)" },
+    { id: "e_ing_ctrl_queue", source: "ctrl_ingestion", target: "infra_youtube", relation: "enqueues", direction: "runtime", label: "Channel / Polling" },
     { id: "e_ing_worker_queue", source: "worker_youtube", target: "infra_youtube", relation: "delegates", direction: "runtime", label: "Dequeue + Fetch SSRF-Safe" },
     { id: "e_ing_worker_fmt", source: "worker_youtube", target: "app_youtube_fmt", relation: "invokes", direction: "runtime", label: "Format [mm:ss] MD" },
     { id: "e_ing_worker_art", source: "worker_youtube", target: "svc_articles", relation: "invokes", direction: "runtime", label: "CreateAsync (Draft)" },
@@ -826,9 +825,10 @@ export const ARCHITECTURE_DATASET: ArchitectureDataset = {
 
     // V7 Ops & Seeder runtime
     { id: "e_ops_ctrl_svc", source: "ctrl_ops", target: "svc_ops", relation: "invokes", direction: "runtime", label: "Student / Diagnostics" },
-    { id: "e_ops_svc_diag", source: "svc_ops", target: "infra_diag", relation: "delegates", direction: "runtime", label: "Migrations & Counts" },
+    { id: "e_ops_svc_dom", source: "svc_ops", target: "dom_student", relation: "invokes", direction: "runtime", label: "Student Entity" },
+    { id: "e_ops_svc_diag", source: "svc_ops", target: "infra_diag", relation: "delegates", direction: "runtime", label: "Migrations / StudentRepo" },
     { id: "e_diag_seed_tax", source: "infra_diag", target: "repo_taxonomy", relation: "invokes", direction: "runtime", label: "SeedCatalog500Async" },
-    { id: "e_diag_db", source: "infra_diag", target: "cc_dbcontext", relation: "persists", direction: "runtime", label: "MigrateAsync + Seed", crossCutting: true },
+    { id: "e_diag_db", source: "infra_diag", target: "cc_dbcontext", relation: "persists", direction: "runtime", label: "Migrate / Query DB", crossCutting: true },
 
     // ==================== STATIC DEPENDENCY EDGES (CLEAN ARCHITECTURE RULE) ====================
     { id: "s_web_app_auth", source: "ctrl_auth", target: "svc_auth", relation: "depends_on", direction: "static", label: "WebAPI → App" },
@@ -845,7 +845,6 @@ export const ARCHITECTURE_DATASET: ArchitectureDataset = {
     { id: "s_app_dom_ops", source: "svc_ops", target: "dom_student", relation: "depends_on", direction: "static", label: "App → Domain" },
     { id: "s_app_dom_uow", source: "cc_options", target: "cc_uow_contract", relation: "depends_on", direction: "static", label: "App → IUnitOfWork", crossCutting: true },
 
-    // Infrastructure points UP (Dependency Inversion) to Domain & Application!
     { id: "s_inf_impl_sec", source: "infra_security", target: "svc_auth", relation: "implements", direction: "static", label: "Implements IJwt/IHasher" },
     { id: "s_inf_impl_user", source: "repo_users", target: "dom_user", relation: "implements", direction: "static", label: "Implements IUserRepo" },
     { id: "s_inf_impl_tax", source: "repo_taxonomy", target: "dom_taxonomy", relation: "implements", direction: "static", label: "Implements ITaxonomyRepo" },
@@ -856,149 +855,627 @@ export const ARCHITECTURE_DATASET: ArchitectureDataset = {
     { id: "s_inf_impl_uow", source: "cc_dbcontext", target: "cc_uow_contract", relation: "implements", direction: "static", label: "Implements IUnitOfWork", crossCutting: true }
   ],
   flows: [
-    // ==================== TAB 1: USE CASES (GROUPED BY ACTOR) ====================
+    // ==================== TAB 1: 14 USE CASES (BY ACTOR) ====================
     {
-      id: "uc_register_login",
+      id: "uc_register",
       code: "UC-01",
       category: "use_case",
       aspect: "identity",
       actor: "Guest",
-      name: "Đăng ký & Đăng nhập cấp JWT + Refresh Token",
-      summary: "Người dùng mới đăng ký hoặc đăng nhập qua cổng bảo vệ RateLimit, băm BCrypt và nhận cặp Token nguyên tử.",
+      name: "Đăng ký tài khoản mới (Register)",
+      summary: "Người mới tạo tài khoản; hệ thống kiểm tra trùng Username/Email, băm mật khẩu BCrypt và cấp cặp Token trong cùng một Transaction.",
       steps: [
-        { order: 1, edgeId: "e_cc_pipe_rate", action: "Request đi qua Middleware Pipeline (RequestId, OWASP Headers, Timing).", payload: "POST /api/v1/auth/register | login" },
-        { order: 2, edgeId: "e_cc_rate_auth", action: "Auth RateLimiter kiểm tra ngưỡng 15 req/phút/IP (Production).", payload: "Partition: auth:{clientIp}" },
-        { order: 3, edgeId: "e_auth_ctrl_svc", action: "AuthController gọi IAuthService sau khi validate ModelState.", payload: "UserRegisterDto | LoginRequestDto" },
-        { order: 4, edgeId: "e_auth_svc_sec", action: "Băm/xác minh mật khẩu bằng BCrypt (workFactor 11) và ký JWT.", payload: "HMAC-SHA256 + SHA256(refreshToken)" },
-        { order: 5, edgeId: "e_auth_svc_dom", action: "Khởi tạo thực thể User (Audience) & RefreshToken hợp lệ 7 ngày.", payload: "UserRole.Audience, IsRevoked = false" },
-        { order: 6, edgeId: "e_auth_svc_repo", action: "Ghi User và RefreshToken vào Repository.", payload: "IUserRepository + IRefreshTokenRepository" },
-        { order: 7, edgeId: "e_repo_users_db", action: "Commit Transaction xuống EF Core (SQLite / SQL Server 2022).", payload: "201 Created / 200 OK { accessToken, refreshToken }" }
+        {
+          order: 1,
+          edgeId: "e_cc_pipe_rate",
+          action: "Request đi qua HTTP Middleware Pipeline (gắn X-Request-Id, OWASP Headers, đo thời gian).",
+          beginnerNote: "Mọi yêu cầu từ trình duyệt đều phải đi qua 'cổng an ninh' chung này trước: nó gắn mã theo dõi để sau này dễ tìm lỗi và thêm các header bảo mật chống tấn công web.",
+          payload: "POST /api/v1/auth/register"
+        },
+        {
+          order: 2,
+          edgeId: "e_cc_rate_auth",
+          action: "Auth RateLimiter kiểm tra giới hạn số lần gửi yêu cầu theo IP (15 lần/phút ở Production).",
+          beginnerNote: "Chặn kẻ xấu viết tool spam tạo hàng nghìn tài khoản giả cùng lúc làm đầy cơ sở dữ liệu hoặc treo máy chủ.",
+          payload: "Partition: auth:{clientIp} (vượt ngưỡng → 429 Too Many Requests)"
+        },
+        {
+          order: 3,
+          edgeId: "e_auth_ctrl_svc",
+          action: "AuthController gọi IAuthService.RegisterAsync() sau khi ASP.NET Core kiểm tra định dạng đầu vào.",
+          beginnerNote: "Controller giống như 'lễ tân': chỉ kiểm tra phiếu đăng ký có thiếu email hay mật khẩu quá ngắn không, rồi bàn giao cho AuthService ('bộ phận chuyên môn') xử lý kiểm tra trùng tài khoản và cấp vé đăng nhập.",
+          payload: "UserRegisterDto { username, email, password }"
+        },
+        {
+          order: 4,
+          edgeId: "e_auth_svc_sec",
+          action: "Băm mật khẩu bằng BCrypt (workFactor 11) và tạo cặp JWT Access Token + Refresh Token.",
+          beginnerNote: "Hệ thống KHÔNG BAO GIỜ lưu mật khẩu thô (như '123456') vào DB; BCrypt biến mật khẩu thành chuỗi mã hóa một chiều để kể cả bị lộ DB cũng không đọc được mật khẩu gốc.",
+          payload: "BCryptPasswordHasher + JwtTokenService"
+        },
+        {
+          order: 5,
+          edgeId: "e_auth_svc_dom",
+          action: "Khởi tạo thực thể User (vai trò mặc định Audience) và bản ghi RefreshToken hiệu lực 7 ngày.",
+          beginnerNote: "Tài khoản tự đăng ký luôn chỉ được gán quyền cơ bản nhất (Audience) để đảm bảo không ai tự đăng ký làm quản trị viên (Host) được.",
+          payload: "UserRole.Audience, IsActive = true"
+        },
+        {
+          order: 6,
+          edgeId: "e_auth_svc_repo",
+          action: "Đưa User và RefreshToken vào Repository để chuẩn bị ghi xuống cơ sở dữ liệu.",
+          beginnerNote: "Service không viết câu lệnh SQL trực tiếp mà giao qua Repository để sau này đổi từ SQLite sang SQL Server không cần sửa logic đăng ký.",
+          payload: "IUserRepository.AddAsync + IRefreshTokenRepository.AddAsync"
+        },
+        {
+          order: 7,
+          edgeId: "e_repo_users_db",
+          action: "Commit Transaction xuống EF Core: lưu cả User và RefreshToken thành công cùng lúc.",
+          beginnerNote: "Dùng Transaction đảm bảo 'được ăn cả, ngã về không': nếu lưu RefreshToken bị lỗi giữa chừng thì User cũng bị hủy bỏ, tránh sinh ra tài khoản bị kẹt nửa chừng.",
+          payload: "201 Created { accessToken, refreshToken, user }"
+        }
+      ]
+    },
+    {
+      id: "uc_login",
+      code: "UC-02",
+      category: "use_case",
+      aspect: "identity",
+      actor: "Guest",
+      name: "Đăng nhập hệ thống (Login)",
+      summary: "Xác thực bằng Username hoặc Email, chống dò tài khoản (User Enumeration) và cấp cặp JWT + Refresh Token.",
+      steps: [
+        {
+          order: 1,
+          edgeId: "e_cc_rate_auth",
+          action: "Auth RateLimiter giới hạn tần suất thử đăng nhập sai theo từng IP.",
+          beginnerNote: "Ngăn hacker dùng máy tính thử hàng nghìn mật khẩu mỗi giây (Brute-Force) để đoán mật khẩu tài khoản của bạn.",
+          payload: "POST /api/v1/auth/login"
+        },
+        {
+          order: 2,
+          edgeId: "e_auth_ctrl_svc",
+          action: "AuthController nhận username/password và chuyển xuống IAuthService.LoginAsync().",
+          beginnerNote: "Controller không tự mở DB kiểm tra mật khẩu; nó gọi Service để mọi quy tắc bảo mật (kiểm tra khóa tài khoản, chống dò user) chỉ viết ở một nơi duy nhất.",
+          payload: "LoginRequestDto { username, password }"
+        },
+        {
+          order: 3,
+          edgeId: "e_auth_svc_repo",
+          action: "Tìm User theo Username hoặc Email trong cơ sở dữ liệu.",
+          beginnerNote: "Cho phép người dùng nhập tên tài khoản HOẶC email đều đăng nhập được tiện lợi hơn.",
+          payload: "IUserRepository.GetByUsernameOrEmailAsync()"
+        },
+        {
+          order: 4,
+          edgeId: "e_auth_svc_sec",
+          action: "Đối chiếu mật khẩu với chuỗi băm BCrypt; nếu sai trả về lỗi chung 401 (không nói rõ sai user hay pass).",
+          beginnerNote: "Đây gọi là chống 'User Enumeration': nếu hệ thống báo 'Email không tồn tại', kẻ xấu sẽ biết được email nào đã đăng ký để nhắm mục tiêu tấn công.",
+          payload: "VerifyPassword() → Ký JWT mới + RefreshToken"
+        },
+        {
+          order: 5,
+          edgeId: "e_repo_users_db",
+          action: "Lưu mã băm Refresh Token mới vào bảng RefreshTokens và trả về cho Frontend.",
+          beginnerNote: "Frontend (Next.js) sẽ cất Refresh Token vào Cookie bảo mật (HttpOnly) để giữ bạn đăng nhập liên tục 7 ngày mà JavaScript độc hại không đọc trộm được.",
+          payload: "200 OK { accessToken (60m), refreshToken (7d) }"
+        }
+      ]
+    },
+    {
+      id: "uc_me_logout",
+      code: "UC-03",
+      category: "use_case",
+      aspect: "identity",
+      actor: "Audience",
+      name: "Xem hồ sơ cá nhân (/me) & Đăng xuất (/logout)",
+      summary: "Đọc thông tin tài khoản hiện tại từ JWT Claims và thu hồi hiệu lực Refresh Token khi đăng xuất.",
+      steps: [
+        {
+          order: 1,
+          edgeId: "e_cc_rate_auth",
+          action: "Middleware JWT xác thực chữ ký chữ số của Access Token đính kèm trong Header Authorization.",
+          beginnerNote: "Mỗi lần bạn mở trang Tài khoản hoặc bấm Đăng xuất, hệ thống kiểm tra 'thẻ thông hành' (JWT) xem có bị giả mạo hoặc hết hạn chưa.",
+          payload: "GET /api/v1/auth/me | POST /api/v1/auth/logout"
+        },
+        {
+          order: 2,
+          edgeId: "e_auth_ctrl_svc",
+          action: "AuthController trích xuất UserId từ JWT Claims (cho /me) hoặc gửi RefreshToken xuống AuthService.LogoutAsync().",
+          beginnerNote: "Backend không tin UserId do người dùng tự gõ lên; nó chỉ đọc UserId nằm bên trong chiếc vé JWT đã được máy chủ ký đóng dấu.",
+          payload: "ClaimTypes.NameIdentifier | LogoutRequestDto"
+        },
+        {
+          order: 3,
+          edgeId: "e_auth_svc_sec",
+          action: "Băm SHA-256 chuỗi RefreshToken gửi lên để tìm đúng bản ghi tương ứng trong CSDL.",
+          beginnerNote: "Giống mật khẩu, Refresh Token trong DB cũng được băm nên cần băm lại chuỗi người dùng gửi lên rồi mới đem đi so khớp.",
+          payload: "HashRefreshToken(dto.RefreshToken)"
+        },
+        {
+          order: 4,
+          edgeId: "e_auth_svc_repo",
+          action: "Đánh dấu IsRevoked = true cho Refresh Token hiện tại và lưu xuống CSDL.",
+          beginnerNote: "Khi đã đánh dấu thu hồi, chiếc vé làm mới đó trở nên vô hiệu vĩnh viễn — kể cả ai lấy được cookie cũ cũng không thể gia hạn phiên đăng nhập nữa.",
+          payload: "200 OK { revoked: true }"
+        }
       ]
     },
     {
       id: "uc_browse_read_article",
-      code: "UC-02",
+      code: "UC-04",
       category: "use_case",
       aspect: "content",
       actor: "Guest",
       name: "Duyệt Cây Tri Thức 4 cấp & Đọc bài viết (View Dedupe)",
-      summary: "Độc giả mở mục lục 4 tầng, đọc bài viết Markdown giàu định dạng có chống đếm lượt xem ảo 15 phút.",
+      summary: "Độc giả mở mục lục 4 tầng, xem bài viết Markdown giàu định dạng có chống đếm lượt xem ảo trong 15 phút.",
       steps: [
-        { order: 1, edgeId: "e_tax_ctrl_svc", action: "Tải cây phân loại 3 tầng Topic → Aspect → Category kèm số bài viết.", payload: "GET /api/v1/taxonomy/overview" },
-        { order: 2, edgeId: "e_tax_svc_repo", action: "Truy vấn cây Taxonomy bằng AsNoTracking và AsSplitQuery.", payload: "7 Topics · 38 Aspects · 76 Categories" },
-        { order: 3, edgeId: "e_art_ctrl_svc", action: "ArticlesController kiểm tra IMemoryCache khử trùng view 15 phút rồi gọi GetBySlugAsync.", payload: "GET /api/v1/articles/slug/{slug}?trackView=true" },
-        { order: 4, edgeId: "e_art_svc_repo", action: "Lấy chi tiết bài viết kèm Breadcrumbs 4 cấp và danh sách ArticleBlocks.", payload: "ArticleDetailResponseDto" },
-        { order: 5, edgeId: "e_repo_art_db", action: "Đọc dữ liệu qua Global Query Filter (!IsDeleted) và trả JSON chuẩn.", payload: "200 OK + ApiResponse<ArticleDetailResponseDto>" }
+        {
+          order: 1,
+          edgeId: "e_tax_ctrl_svc",
+          action: "TaxonomyOverviewController gọi TaxonomyOverviewService để dựng cây 3 tầng Topic → Aspect → Category.",
+          beginnerNote: "Thay vì gọi 3 API rời rạc gây chậm trang web, hệ thống gom toàn bộ mục lục và số bài viết của từng mục trả về trong 1 lần gọi duy nhất.",
+          payload: "GET /api/v1/taxonomy/overview"
+        },
+        {
+          order: 2,
+          edgeId: "e_tax_svc_repo",
+          action: "Truy vấn cây phân loại bằng AsNoTracking() và AsSplitQuery().",
+          beginnerNote: "Vì chỉ đọc dữ liệu ra xem chứ không sửa, AsNoTracking giúp EF Core bỏ qua bước theo dõi thay đổi, nhờ đó nhanh hơn và tốn ít RAM hơn hẳn.",
+          payload: "7 Topics · 38 Aspects · 76 Categories"
+        },
+        {
+          order: 3,
+          edgeId: "e_art_ctrl_svc",
+          action: "ArticlesController kiểm tra bộ nhớ đệm 15 phút (View Dedupe) rồi gọi ArticleService.GetBySlugAsync().",
+          beginnerNote: "Nếu một người bấm F5 tải lại trang liên tục 20 lần trong 15 phút, bộ nhớ đệm sẽ nhớ mặt họ và chỉ cộng đúng +1 lượt xem thật.",
+          payload: "GET /api/v1/articles/slug/{slug}?trackView=true"
+        },
+        {
+          order: 4,
+          edgeId: "e_art_svc_repo",
+          action: "Tải chi tiết bài viết kèm đường dẫn 4 cấp (Breadcrumbs), tác giả và danh sách ArticleBlocks.",
+          beginnerNote: "Danh sách ArticleBlocks giúp trình duyệt biết từng đoạn văn/code có mã số nào để phục vụ tính năng mục lục và Spotlight phòng học.",
+          payload: "ArticleRepository.GetBySlugWithHierarchyAsync()"
+        },
+        {
+          order: 5,
+          edgeId: "e_repo_art_db",
+          action: "EF Core tự động gắn bộ lọc Global Query Filter (!IsDeleted) và trả kết quả về trình duyệt.",
+          beginnerNote: "Bạn không bao giờ sợ bài viết đã xóa mềm vô tình hiện lại trên web vì EF Core tự động lọc bỏ chúng ở mọi câu truy vấn.",
+          payload: "200 OK + ApiResponse<ArticleDetailResponseDto>"
+        }
+      ]
+    },
+    {
+      id: "uc_search_paginate_articles",
+      code: "UC-05",
+      category: "use_case",
+      aspect: "content",
+      actor: "Guest",
+      name: "Tìm kiếm, Lọc đa chiều & Phân trang bài viết",
+      summary: "Lọc 500+ bài viết theo Topic, Aspect, Category, Tác giả, từ khóa, sắp xếp động và phân trang chuẩn PagedResult.",
+      steps: [
+        {
+          order: 1,
+          edgeId: "e_art_ctrl_svc",
+          action: "ArticlesController nhận bộ tham số truy vấn (ArticleFilterQuery) và gọi GetPagedAsync().",
+          beginnerNote: "Khi kho có 500 bài viết, không thể tải tất cả 500 bài cùng lúc vì sẽ rất nặng; ta chỉ lấy đúng 1 trang (ví dụ 10–20 bài) theo bộ lọc người dùng chọn.",
+          payload: "GET /api/v1/articles?topicId=...&searchTerm=dotnet&pageNumber=1&pageSize=12"
+        },
+        {
+          order: 2,
+          edgeId: "e_art_svc_repo",
+          action: "ArticleService chuyển điều kiện lọc xuống ArticleRepository; tự kẹp PageSize trong khoảng [1..50].",
+          beginnerNote: "Giới hạn PageSize tối đa 50 bài/lần để phòng trường hợp ai đó cố tình truyền pageSize=999999 làm tràn bộ nhớ máy chủ.",
+          payload: "IArticleRepository.GetPagedAsync()"
+        },
+        {
+          order: 3,
+          edgeId: "e_repo_art_db",
+          action: "EF Core dịch sang câu SQL có WHERE, ORDER BY và OFFSET/FETCH (Skip/Take) kèm đếm tổng số dòng.",
+          beginnerNote: "Việc lọc và cắt trang diễn ra ngay trong CSDL (SQL) thay vì kéo hết lên RAM rồi mới cắt — đây là bí quyết giữ API luôn nhanh kể cả khi có hàng chục nghìn bài.",
+          payload: "200 OK + Header X-Pagination { totalCount, totalPages, hasNextPage }"
+        }
       ]
     },
     {
       id: "uc_author_article",
-      code: "UC-03",
+      code: "UC-06",
       category: "use_case",
       aspect: "content",
       actor: "Presenter",
-      name: "Soạn thảo & Xuất bản bài viết Markdown",
-      summary: "Giảng viên tạo bài viết mới; hệ thống tự động sinh Slug, băm SHA-256 và bóc tách các khối ArticleBlock.",
+      name: "Tạo mới & Xuất bản bài viết Markdown",
+      summary: "Giảng viên viết bài mới; hệ thống tự động sinh Slug SEO, tính thời gian đọc, băm SHA-256 và bóc tách ArticleBlocks.",
       steps: [
-        { order: 1, edgeId: "e_cc_rate_articles", action: "Kiểm tra JWT Bearer và Policy RequireContentCreator (Host/Presenter).", payload: "Authorization: Bearer <jwt>" },
-        { order: 2, edgeId: "e_art_ctrl_svc", action: "ArticlesController ép AuthorId = currentUserId (chống giả mạo) và gọi CreateAsync.", payload: "POST /api/v1/articles (ArticleCreateDto)" },
-        { order: 3, edgeId: "e_art_svc_dom", action: "Sinh Slug SEO, tính ReadingTime, băm ContentSha256, sinh ConcurrencyToken & tách ArticleBlocks.", payload: "MarkdownBlockExtractor.ExtractBlocks()" },
-        { order: 4, edgeId: "e_art_svc_repo", action: "Lưu Article cùng toàn bộ ArticleBlocks qua IArticleRepository.", payload: "Article + ICollection<ArticleBlock>" },
-        { order: 5, edgeId: "e_repo_art_db", action: "EF Core lưu nguyên tử vào bảng Articles & ArticleBlocks.", payload: "201 Created + Location Header" }
+        {
+          order: 1,
+          edgeId: "e_cc_rate_articles",
+          action: "Kiểm tra JWT Bearer và Policy RequireContentCreator (chỉ cho phép Host hoặc Presenter).",
+          beginnerNote: "Khách vãng lai hoặc học viên (Audience) không thể gọi API này để đăng bài bừa bãi lên thư viện chính thức.",
+          payload: "Authorization: Bearer <jwt>"
+        },
+        {
+          order: 2,
+          edgeId: "e_art_ctrl_svc",
+          action: "ArticlesController tự gán AuthorId từ JWT (chống giả mạo tác giả) rồi gọi ArticleService.CreateAsync().",
+          beginnerNote: "Dù ai đó cố tình sửa gói tin để ghi tên người khác làm tác giả, Controller vẫn ghi đè lại bằng đúng tài khoản đang đăng nhập.",
+          payload: "POST /api/v1/articles (ArticleCreateDto)"
+        },
+        {
+          order: 3,
+          edgeId: "e_art_svc_dom",
+          action: "Sinh Slug không dấu, ước lượng phút đọc (200 từ/phút), băm SHA-256, tạo ConcurrencyToken & tách ArticleBlocks.",
+          beginnerNote: "Hệ thống tự làm hết các việc 'hậu cần' (tạo link đẹp, đếm phút đọc, tách từng khối đoạn văn) để tác giả chỉ việc tập trung viết nội dung Markdown.",
+          payload: "MarkdownBlockExtractor.ExtractBlocks()"
+        },
+        {
+          order: 4,
+          edgeId: "e_art_svc_repo",
+          action: "Kiểm tra Slug không trùng (trùng báo 409 Conflict) và đẩy bài viết vào IArticleRepository.",
+          beginnerNote: "Mỗi bài viết phải có một đường dẫn (Slug) duy nhất giống như địa chỉ nhà, tránh hai bài có cùng URL gây nhầm lẫn.",
+          payload: "IArticleRepository.AddAsync(article)"
+        },
+        {
+          order: 5,
+          edgeId: "e_repo_art_db",
+          action: "EF Core lưu đồng thời bảng Articles và bảng con ArticleBlocks xuống CSDL.",
+          beginnerNote: "Nhờ quan hệ cha-con trong EF Core, cả bài viết lẫn hàng chục khối đoạn văn bên trong đều được lưu gọn trong một lượt.",
+          payload: "201 Created + Location Header"
+        }
+      ]
+    },
+    {
+      id: "uc_like_delete_article",
+      code: "UC-07",
+      category: "use_case",
+      aspect: "content",
+      actor: "Audience",
+      name: "Thả tim (Toggle Like) & Xóa bài viết (Mềm / Cứng)",
+      summary: "Độc giả thả/bỏ tim bài viết (LikeCount); Quản trị viên Host thực hiện xóa mềm an toàn hoặc xóa cứng khi cần.",
+      steps: [
+        {
+          order: 1,
+          edgeId: "e_cc_rate_articles",
+          action: "Kiểm tra phân quyền: Like cho phép mọi độc giả; Xóa bài bắt buộc quyền Host.",
+          beginnerNote: "Tương tác nhẹ như thả tim được mở thoáng để khuyến khích độc giả, nhưng thao tác nguy hiểm như xóa bài bị khóa chặt chỉ dành cho Host.",
+          payload: "POST /api/v1/articles/{id}/like | DELETE /api/v1/articles/{id}"
+        },
+        {
+          order: 2,
+          edgeId: "e_art_ctrl_svc",
+          action: "ArticlesController gọi ToggleLikeAsync() để cộng/trừ tim hoặc DeleteAsync() để xóa.",
+          beginnerNote: "Mọi kiểm tra như 'số tim không bao giờ được âm (< 0)' đều được gói trong Service để dữ liệu luôn sạch.",
+          payload: "{ isLiked: true } | hardDelete = false"
+        },
+        {
+          order: 3,
+          edgeId: "e_art_svc_repo",
+          action: "Cập nhật LikeCount hoặc đánh dấu IsDeleted = true (xóa mềm) / xóa hẳn bản ghi (xóa cứng).",
+          beginnerNote: "Xóa mềm giống như bỏ vào 'Thùng rác': bài viết ẩn khỏi web ngay lập tức nhưng vẫn còn trong CSDL phòng khi cần khôi phục hoặc đối soát.",
+          payload: "IArticleRepository.Update() / Remove()"
+        },
+        {
+          order: 4,
+          edgeId: "e_repo_art_db",
+          action: "Lưu thay đổi xuống CSDL và trả về tổng số lượt thích mới (hoặc 204 No Content khi xóa).",
+          beginnerNote: "Frontend nhận lại con số LikeCount mới nhất từ máy chủ để hiển thị đồng bộ trên màn hình.",
+          payload: "200 OK { likeCount } | 204 No Content"
+        }
       ]
     },
     {
       id: "uc_pkm_sync_zip",
-      code: "UC-04",
+      code: "UC-08",
       category: "use_case",
       aspect: "content",
       actor: "Audience",
       name: "Đồng bộ PKM (ecosystem://bundle) & Xuất tệp ZIP",
-      summary: "Người học xuất bài viết thành gói dữ liệu tự chứa hoặc file .zip kèm ảnh đính kèm để lưu ngoại tuyến.",
+      summary: "Người học xuất bài viết thành gói JSON tự chứa hoặc file .zip kèm ảnh đính kèm để lưu vào sổ tay ngoại tuyến.",
       steps: [
-        { order: 1, edgeId: "e_art_ctrl_zip", action: "Client bấm Xuất ZIP; ArticlesController ủy quyền cho IArticleZipExportService.", payload: "GET /api/v1/articles/{id}/export-zip" },
-        { order: 2, edgeId: "e_zip_svc_art", action: "Lấy gói ecosystem://bundle (Markdown, CategoryPath, SHA-256, Blocks, Attachments).", payload: "GetBundleByIdAsync(id, baseUrl)" },
-        { order: 3, edgeId: "e_art_svc_repo", action: "Đọc bài viết và cây phân cấp từ CSDL.", payload: "ArticleRepository.GetByIdWithHierarchyAsync" },
-        { order: 4, edgeId: "e_zip_svc_files", action: "Đọc các tệp ảnh cục bộ từ đĩa, đóng gói vào thư mục assets/ và viết lại link ./assets/...", payload: "application/zip (YAML Frontmatter + bundle.json)" }
+        {
+          order: 1,
+          edgeId: "e_art_ctrl_zip",
+          action: "ArticlesController tiếp nhận yêu cầu xuất ZIP và ủy quyền cho ArticleZipExportService.",
+          beginnerNote: "Vì việc nén file ZIP phức tạp và cần đọc nhiều file ảnh trên đĩa, ta tách hẳn ra một Service riêng thay vì nhồi vào ArticleService.",
+          payload: "GET /api/v1/articles/{id}/export-zip"
+        },
+        {
+          order: 2,
+          edgeId: "e_zip_svc_art",
+          action: "Gọi ArticleService.GetBundleByIdAsync() để lấy toàn bộ Markdown, mã SHA-256, cây chuyên mục và danh sách link ảnh.",
+          beginnerNote: "Tái sử dụng ngay logic tạo gói JSON bundle của ArticleService để không phải viết lại code lấy dữ liệu bài viết lần thứ hai.",
+          payload: "ArticleBundleDto"
+        },
+        {
+          order: 3,
+          edgeId: "e_art_svc_repo",
+          action: "Đọc đầy đủ bài viết kèm Topic → Aspect → Category từ Repository.",
+          beginnerNote: "Cần lấy đủ tên 3 cấp thư mục để lưu thành đường dẫn (CategoryPath) trong file ghi chú cá nhân của bạn.",
+          payload: "ArticleRepository.GetByIdWithHierarchyAsync()"
+        },
+        {
+          order: 4,
+          edgeId: "e_zip_svc_files",
+          action: "Đọc từng tệp ảnh cục bộ từ đĩa, nén vào thư mục assets/ và tự đổi link ảnh thành ./assets/...",
+          beginnerNote: "Nhờ đổi sang đường dẫn tương đối ./assets/, khi bạn giải nén file ZIP vào máy tính không có mạng Internet thì hình ảnh trong bài vẫn hiện rõ 100%.",
+          payload: "application/zip (YAML Frontmatter + bundle.json + assets/)"
+        }
       ]
     },
     {
       id: "uc_secure_upload",
-      code: "UC-05",
+      code: "UC-09",
       category: "use_case",
       aspect: "files",
       actor: "Presenter",
-      name: "Tải lên tệp đính kèm an toàn 4 lớp (Magic Bytes)",
-      summary: "Người dùng tải ảnh minh họa hoặc tài liệu lên hệ thống qua hàng rào bảo mật 4 tầng.",
+      name: "Tải lên tệp an toàn (Single & Multi-Upload Partial Success)",
+      summary: "Tải lên 1 hoặc tối đa 5 tệp qua hàng rào bảo mật 4 lớp; tệp hợp lệ vẫn được lưu, tệp lỗi báo rõ lý do.",
       steps: [
-        { order: 1, edgeId: "e_cc_rate_files", action: "Kiểm tra JWT [Authorize] và Upload RateLimiter (20 req/phút Prod).", payload: "POST /api/v1/files/upload (multipart/form-data)" },
-        { order: 2, edgeId: "e_files_ctrl_port", action: "FilesController chuyển IFormFile thành FileUploadInput thuần Stream.", payload: "Stream + FileName + ContentType + Length" },
-        { order: 3, edgeId: "e_files_port_infra", action: "Kiểm tra 4 lớp (<=5MB, Ext, MIME, Magic Bytes 512B), đổi tên Guid & tính SHA-256.", payload: "201 Created { storedFileName, sha256, url }" }
+        {
+          order: 1,
+          edgeId: "e_cc_rate_files",
+          action: "Kiểm tra đăng nhập [Authorize] và Upload RateLimiter (tối đa 20 lượt/phút ở Production).",
+          beginnerNote: "Ngăn người lạ chưa đăng nhập hoặc kẻ xấu spam upload liên tục làm đầy cứng ổ đĩa máy chủ.",
+          payload: "POST /api/v1/files/upload | /upload-multiple"
+        },
+        {
+          order: 2,
+          edgeId: "e_files_ctrl_port",
+          action: "FilesController chuyển IFormFile của ASP.NET Core sang FileUploadInput (thuần Stream) rồi gọi IFileStorageService.",
+          beginnerNote: "Đây là mẹo giữ Clean Architecture sạch: tầng Application chỉ làm việc với Stream chuẩn của C#, không bị dính chặt vào thư viện web ASP.NET Core.",
+          payload: "FileUploadInput { Content: Stream, FileName, Length }"
+        },
+        {
+          order: 3,
+          edgeId: "e_files_port_infra",
+          action: "LocalFileStorageService kiểm tra 4 lớp (Dung lượng, Đuôi file, MIME, Magic Bytes), đổi tên Guid và lưu đĩa.",
+          beginnerNote: "Nếu bạn upload 3 ảnh (2 ảnh chuẩn, 1 file .exe đổi đuôi thành .png), hệ thống vẫn lưu 2 ảnh chuẩn và từ chối đúng file giả mạo nhờ soi chữ ký nhị phân (Magic Bytes).",
+          payload: "201 Created / 200 OK { uploadedFiles, errors }"
+        }
+      ]
+    },
+    {
+      id: "uc_download_delete_file",
+      code: "UC-10",
+      category: "use_case",
+      aspect: "files",
+      actor: "Audience",
+      name: "Tải xuống & Xóa tệp đính kèm chống Path Traversal",
+      summary: "Phân phát tệp an toàn qua đường dẫn đã chuẩn hóa và chặn tuyệt đối kỹ thuật tấn công vượt thư mục (../).",
+      steps: [
+        {
+          order: 1,
+          edgeId: "e_files_ctrl_port",
+          action: "FilesController nhận tên tệp lưu trữ (fileName) và gọi IFileStorageService.OpenReadAsync() / DeleteAsync().",
+          beginnerNote: "Thay vì trỏ thẳng đường dẫn ổ đĩa, mọi yêu cầu tải hoặc xóa tệp đều đi qua lớp kiểm soát an ninh trung tâm.",
+          payload: "GET /api/v1/files/{fileName} | DELETE /api/v1/files/{fileName}"
+        },
+        {
+          order: 2,
+          edgeId: "e_files_port_infra",
+          action: "ResolveSafeTargetFilePath chặn mọi ký tự ../, /, \\ và xác nhận tệp nằm gọn trong thư mục wwwroot/uploads.",
+          beginnerNote: "Chặn lỗ hổng 'Path Traversal': nếu kẻ tấn công cố tình yêu cầu tải '../../appsettings.json' để xem mật khẩu cấu hình, hệ thống sẽ lập tức từ chối.",
+          payload: "200 OK FileStreamResult (MIME chuẩn) | 204 No Content"
+        }
       ]
     },
     {
       id: "uc_youtube_ingest",
-      code: "UC-06",
+      code: "UC-11",
       category: "use_case",
       aspect: "ingestion",
       actor: "Presenter",
-      name: "Nạp video YouTube thành bài viết Markdown",
-      summary: "Giảng viên dán link YouTube, nhận 202 Accepted ngay lập tức và theo dõi Worker tạo bài viết nháp.",
+      name: "Nạp video YouTube thành bài viết Markdown (202 + Polling)",
+      summary: "Giảng viên dán link YouTube, nhận phản hồi 202 ngay lập tức trong khi Worker chạy nền tải phụ đề và tạo bài Draft.",
       steps: [
-        { order: 1, edgeId: "e_ing_ctrl_queue", action: "IngestionController tách VideoId, tạo TaskId (Queued) và đẩy vào Channel<T>.", payload: "POST /api/v1/ingestion/youtube → 202 Accepted" },
-        { order: 2, edgeId: "e_ing_worker_queue", action: "YouTubeIngestionWorker nhận job và tải phụ đề qua HttpClient (có SSRF Whitelist).", payload: "IsAllowedCaptionUri(captionUrl) == true" },
-        { order: 3, edgeId: "e_ing_worker_fmt", action: "Làm sạch XML/JSON3 và định dạng Markdown có mốc thời gian [mm:ss].", payload: "YouTubeTranscriptFormatter.FormatMarkdown()" },
-        { order: 4, edgeId: "e_ing_worker_art", action: "Gọi IArticleService tạo bài viết nháp (Draft) và đánh dấu Task Completed.", payload: "Status = Completed, articleId & articleSlug" }
+        {
+          order: 1,
+          edgeId: "e_ing_ctrl_queue",
+          action: "IngestionController tách VideoId, tạo TaskId (Queued) đẩy vào Channel<T> và trả 202 Accepted ngay lập tức.",
+          beginnerNote: "Tải phụ đề từ YouTube có thể mất 5–10 giây; thay vì bắt trình duyệt chờ quay vòng vòng, API nhận giấy hẹn (TaskId) rồi trả lời ngay trong 10ms.",
+          payload: "POST /api/v1/ingestion/youtube → 202 Accepted { taskId, statusUrl }"
+        },
+        {
+          order: 2,
+          edgeId: "e_ing_worker_queue",
+          action: "YouTubeIngestionWorker đọc job từ hàng đợi và tải phụ đề qua HttpClient có danh sách trắng chống SSRF.",
+          beginnerNote: "Worker giống như nhân viên bếp làm việc ở phía sau; danh sách trắng đảm bảo máy chủ chỉ gọi đúng trang YouTube thật chứ không bị lừa gọi vào mạng nội bộ.",
+          payload: "IsAllowedCaptionUri(captionUrl) == true"
+        },
+        {
+          order: 3,
+          edgeId: "e_ing_worker_fmt",
+          action: "YouTubeTranscriptFormatter làm sạch thẻ XML/HTML và gom đoạn có mốc thời gian [[mm:ss]].",
+          beginnerNote: "Biến phụ đề rời rạc từng câu 2 giây thành bài ghi chú mạch lạc theo từng phút, bấm vào mốc thời gian là nhảy tới đúng giây đó trên video.",
+          payload: "Markdown có mốc [01:00], [02:00]..."
+        },
+        {
+          order: 4,
+          edgeId: "e_ing_worker_art",
+          action: "Worker gọi ArticleService.CreateAsync() tạo bài viết Nháp (Draft) và cập nhật trạng thái Completed để Frontend hỏi thăm (Polling).",
+          beginnerNote: "Bài mới tạo luôn để ở trạng thái Nháp (Draft) để giảng viên đọc duyệt, chỉnh sửa lại cho đẹp rồi mới chính thức xuất bản.",
+          payload: "GET /api/v1/ingestion/tasks/{taskId} → { status: 'Completed', articleSlug }"
+        }
       ]
     },
     {
-      id: "uc_classroom_spotlight",
-      code: "UC-07",
+      id: "uc_classroom_host_lifecycle",
+      code: "UC-12",
       category: "use_case",
       aspect: "realtime",
       actor: "Presenter",
-      name: "Mở phòng học, Tham gia Passcode & Spotlight 60s",
-      summary: "Giảng viên mở phòng học gắn bài viết, học viên vào bằng mật khẩu và đồng bộ góc nhìn Spotlight thời gian thực.",
+      name: "Mở phòng học, Điều phối Spotlight & Kết thúc phiên",
+      summary: "Giảng viên mở phòng có Passcode & thời lượng, khóa tầm nhìn cả lớp (Spotlight) và đóng phiên học an toàn.",
       steps: [
-        { order: 1, edgeId: "e_cc_rate_sessions", action: "Xác thực JWT và Policy RequireContentCreator để tạo phiên học.", payload: "POST /api/v1/sessions (RoomPasscode, Duration)" },
-        { order: 2, edgeId: "e_sess_ctrl_svc", action: "SessionsController gọi ClassroomSessionService khởi tạo phòng học.", payload: "CreateSessionDto" },
-        { order: 3, edgeId: "e_sess_svc_art", action: "Xác minh ArticleId hoặc tách slug từ ArticleUrl để gắn tài liệu giảng dạy.", payload: "IArticleService.GetBySlugAsync()" },
-        { order: 4, edgeId: "e_sess_svc_repo", action: "Lưu ClassroomSession & Host Participant xuống CSDL.", payload: "RoomCode (VD: NET801) + Passcode 6 ký tự" },
-        { order: 5, edgeId: "e_cc_rate_hub", action: "Giảng viên & học viên kết nối SignalR WebSocket kèm ?access_token=...", payload: "WSS /hubs/classroom (MessagePack)" },
-        { order: 6, edgeId: "e_hub_cache", action: "Bật Spotlight (ActiveBlockId) & cấp quyền tương tác 60s phát tán tức thì tới cả phòng.", payload: "SpotlightModeChanged & InteractivePermissionUpdated" }
+        {
+          order: 1,
+          edgeId: "e_cc_rate_sessions",
+          action: "Kiểm tra JWT và quyền tạo phòng (mọi thành viên đã đăng nhập đều có thể mở phòng tự học/giảng dạy).",
+          beginnerNote: "Xác định rõ ai là chủ phòng (HostId) để trao quyền điều phối bảng, cấp quyền tương tác và đóng phòng.",
+          payload: "POST /api/v1/sessions { title, roomPasscode, durationMinutes }"
+        },
+        {
+          order: 2,
+          edgeId: "e_sess_ctrl_svc",
+          action: "SessionsController gọi ClassroomSessionService khởi tạo phòng học và tính thời điểm tự đóng (ExpiresAtUtc).",
+          beginnerNote: "Mỗi phòng có thời lượng giới hạn (15–480 phút) để tránh phòng mở quên không tắt gây rác hệ thống.",
+          payload: "CreateSessionDto"
+        },
+        {
+          order: 3,
+          edgeId: "e_sess_svc_art",
+          action: "Xác minh bài viết giảng dạy qua ArticleId hoặc tự động tách Slug từ link bài viết (ArticleUrl).",
+          beginnerNote: "Giảng viên chỉ cần dán link bài viết là cả phòng học sẽ tự động hiển thị đúng bài học đó để cùng đọc và tương tác.",
+          payload: "IArticleService.GetBySlugAsync()"
+        },
+        {
+          order: 4,
+          edgeId: "e_sess_svc_repo",
+          action: "Lưu ClassroomSession và người chủ trì xuống CSDL qua Repository.",
+          beginnerNote: "Lưu thông tin phòng xuống CSDL để kể cả khi tải lại trang, mã phòng và mật khẩu vẫn giữ nguyên.",
+          payload: "RoomCode (VD: NET801) + RoomPasscode"
+        },
+        {
+          order: 5,
+          edgeId: "e_hub_cache",
+          action: "Qua ClassroomHub: bật Spotlight Mode (khóa tầm nhìn vào ActiveBlockId), chuyển slide và đóng phiên khi hết buổi.",
+          beginnerNote: "Khi bật Spotlight, màn hình tất cả học viên tự cuộn theo đúng đoạn văn giảng viên đang nói, giúp cả lớp không bị lạc bài.",
+          payload: "SpotlightModeChanged | POST /sessions/{code}/end"
+        }
+      ]
+    },
+    {
+      id: "uc_classroom_student_join",
+      code: "UC-13",
+      category: "use_case",
+      aspect: "realtime",
+      actor: "Audience",
+      name: "Học viên vào phòng (Passcode), Giơ tay & Nhận quyền 60s",
+      summary: "Học viên nhập mã phòng và mật khẩu, kết nối SignalR MessagePack, giơ tay phát biểu và nhận quyền tương tác 60 giây.",
+      steps: [
+        {
+          order: 1,
+          edgeId: "e_sess_ctrl_svc",
+          action: "Học viên gọi POST /api/v1/sessions/{roomCode}/join kèm mật khẩu phòng (nếu có).",
+          beginnerNote: "Bước này giống như 'xuất trình vé vào cửa lớp học' qua HTTP trước khi nối đường dây trực tiếp WebSocket.",
+          payload: "JoinSessionDto { roomPasscode }"
+        },
+        {
+          order: 2,
+          edgeId: "e_sess_svc_dom",
+          action: "ClassroomSessionService kiểm tra phòng còn Active, chưa quá hạn ExpiresAtUtc, khớp mật khẩu và tạo SessionParticipant.",
+          beginnerNote: "Học viên mới vào mặc định CanInteract = false (chỉ xem/nghe) để tránh 50 người cùng quơ chuột làm rối màn hình lớp học.",
+          payload: "SessionParticipant { Role: Audience, CanInteract: false }"
+        },
+        {
+          order: 3,
+          edgeId: "e_cc_rate_hub",
+          action: "Trình duyệt mở kết nối SignalR WebSocket tới /hubs/classroom kèm ?access_token=... và giao thức nhị phân MessagePack.",
+          beginnerNote: "WebSocket giống như cuộc gọi điện thoại hai chiều luôn mở sẵn, còn MessagePack nén dữ liệu dạng nhị phân giúp truyền nhanh và nhẹ hơn JSON.",
+          payload: "WSS /hubs/classroom (MessagePack)"
+        },
+        {
+          order: 4,
+          edgeId: "e_hub_svc",
+          action: "Học viên bấm Giơ tay (HandRaise); giảng viên bấm duyệt cấp quyền tương tác tạm thời 60 giây.",
+          beginnerNote: "Học viên cũng có thể bấm 'Hạ tay' để hoàn tác; khi được duyệt, quyền tương tác tự động hết hạn sau 60s để lớp học luôn trật tự.",
+          payload: "GrantInteractivePermission(roomCode, userId, 60s)"
+        },
+        {
+          order: 5,
+          edgeId: "e_hub_cache",
+          action: "Hub cập nhật trạng thái CanInteract = true trên RAM và phát sự kiện tức thì cho cả phòng.",
+          beginnerNote: "Mọi máy trong phòng nhận thông báo trong dưới 50 mili-giây để mở khóa con trỏ / vùng chỉnh sửa CRDT cho học viên vừa được gọi tên.",
+          payload: "InteractivePermissionUpdated(canInteract: true, 60s)"
+        }
       ]
     },
     {
       id: "uc_host_admin_cascade",
-      code: "UC-08",
+      code: "UC-14",
       category: "use_case",
       aspect: "taxonomy",
       actor: "Host",
-      name: "Quản trị tài khoản & Xóa mềm theo tầng Taxonomy",
-      summary: "Quản trị viên Host phân quyền người dùng (chặn tự khóa mình) và xóa mềm Topic đồng bộ các nhánh con.",
+      name: "Quản trị User, CRUD Taxonomy & Xóa mềm theo tầng",
+      summary: "Quản trị viên Host đổi vai trò/khóa tài khoản (chặn tự khóa mình), tạo mục lục chuẩn SEO và xóa mềm đồng bộ cả nhánh.",
       steps: [
-        { order: 1, edgeId: "e_cc_rate_users", action: "Xác thực JWT bắt buộc vai trò Host ([Authorize(Policy = RequireHost)]).", payload: "PATCH /api/v1/users/{id}/role" },
-        { order: 2, edgeId: "e_users_ctrl_svc", action: "UsersController truyền currentUserId xuống UserService.", payload: "Kiểm tra cấm tự hạ quyền/tự khóa" },
-        { order: 3, edgeId: "e_users_svc_repo", action: "Cập nhật Role/IsActive xuống UserRepository.", payload: "UserRole: Audience → Presenter" },
-        { order: 4, edgeId: "e_cc_rate_taxonomy", action: "Host gọi xóa mềm một Topic gốc kèm kiểm soát phân quyền.", payload: "DELETE /api/v1/topics/{id}" },
-        { order: 5, edgeId: "e_tax_ctrl_svc", action: "TaxonomyService mở Transaction xóa mềm đồng loạt Topic → Aspects → Categories.", payload: "Cascading Soft Delete (IsDeleted = true)" },
-        { order: 6, edgeId: "e_repo_tax_db", action: "Commit Transaction nguyên tử (Rollback nếu bất kỳ cấp nào lỗi).", payload: "204 No Content" }
+        {
+          order: 1,
+          edgeId: "e_cc_rate_users",
+          action: "Kiểm tra JWT bắt buộc vai trò Host ([Authorize(Policy = RequireHost)]).",
+          beginnerNote: "Chỉ tài khoản quản trị cao nhất (Host) mới bước qua được cánh cửa này; Presenter và Audience đều bị trả về lỗi 403 Forbidden.",
+          payload: "PATCH /api/v1/users/{id}/role"
+        },
+        {
+          order: 2,
+          edgeId: "e_users_ctrl_svc",
+          action: "UsersController gọi UserService kèm ID người đang đăng nhập để kiểm tra chốt chặn an toàn.",
+          beginnerNote: "Chốt chặn này ngăn quản trị viên bấm nhầm tự hạ quyền hoặc tự khóa tài khoản của chính mình khiến hệ thống mất người quản trị.",
+          payload: "UserService.UpdateRoleAsync(targetId, newRole, currentHostId)"
+        },
+        {
+          order: 3,
+          edgeId: "e_users_svc_repo",
+          action: "Lưu vai trò hoặc trạng thái khóa/mở khóa tài khoản xuống UserRepository.",
+          beginnerNote: "Thay đổi có hiệu lực ngay với các lần đăng nhập/cấp token tiếp theo.",
+          payload: "UserRole: Audience → Presenter"
+        },
+        {
+          order: 4,
+          edgeId: "e_cc_rate_taxonomy",
+          action: "Host tạo mới hoặc xóa mềm một Topic gốc trên cây tri thức.",
+          beginnerNote: "Mọi thay đổi cấu trúc cây mục lục lớn đều tập trung về Host để tránh phân loại bị loạn.",
+          payload: "POST /api/v1/topics | DELETE /api/v1/topics/{id}"
+        },
+        {
+          order: 5,
+          edgeId: "e_tax_ctrl_svc",
+          action: "TaxonomyService tự sinh Slug SEO tiếng Việt (khi tạo) hoặc mở Transaction xóa mềm cả Topic → Aspects → Categories.",
+          beginnerNote: "Nếu xóa một Chủ đề lớn mà bỏ quên các Chuyên mục con ở lại thì dữ liệu sẽ bị 'mồ côi'; xóa theo tầng giúp dọn sạch đồng bộ cả nhánh.",
+          payload: "SlugHelper + Cascading Soft Delete"
+        },
+        {
+          order: 6,
+          edgeId: "e_repo_tax_db",
+          action: "Commit Transaction nguyên tử xuống EF Core (Rollback ngay nếu bất kỳ nhánh con nào gặp lỗi).",
+          beginnerNote: "Đảm bảo cây dữ liệu luôn toàn vẹn 100%, không bao giờ xảy ra tình trạng cha đã xóa mà con vẫn còn.",
+          payload: "201 Created | 204 No Content"
+        }
       ]
     },
 
-    // ==================== TAB 2: SEQUENCE FLOWS (TECHNICAL & SYSTEM WORKERS) ====================
+    // ==================== TAB 2: 10 TECHNICAL & SYSTEM SEQUENCE FLOWS ====================
     {
       id: "seq_www_pipeline",
       code: "SEQ-01",
       category: "sequence",
       aspect: "crosscutting",
       actor: "System",
-      name: "Chuỗi Middleware & Gia cố bảo mật Internet (www)",
+      name: "Chuỗi HTTP Middleware & Gia cố bảo mật Internet (www)",
       summary: "Hành trình bảo vệ mọi HTTP request trước khi chạm tới Controller: Proxy IP → Exception → OWASP Headers → RateLimit.",
       steps: [
-        { order: 1, edgeId: "e_cc_pipe_rate", action: "ForwardedHeaders giải mã IP thật → GlobalException bọc pipeline → SecurityHeaders gắn OWASP Headers → Logging & Timing (>500ms).", payload: "X-Request-Id, X-Content-Type-Options: nosniff, X-Frame-Options: DENY" },
-        { order: 2, edgeId: "e_cc_rate_auth", action: "CORS kiểm tra AllowedOrigins → RateLimiter kiểm tra ngưỡng IP (vượt trả 429 + Retry-After).", payload: "429 application/problem+json (RFC 7807)" },
-        { order: 3, edgeId: "e_auth_ctrl_svc", action: "Chỉ các request hợp lệ, sạch sẽ và đúng hạn mức mới được phép đi vào tầng nghiệp vụ.", payload: "Controller → Application Service" }
+        {
+          order: 1,
+          edgeId: "e_cc_pipe_rate",
+          action: "ForwardedHeaders giải mã IP thật → GlobalException bọc toàn bộ lỗi → SecurityHeaders gắn OWASP Headers → Logging & Timing (>500ms).",
+          beginnerNote: "Hãy tưởng tượng đây là 4 trạm kiểm soát xếp nối tiếp nhau: bất kể bên trong có lỗi bất ngờ gì xảy ra, GlobalException sẽ bắt lại và trả JSON gọn gàng thay vì làm sập hoặc lộ mã nguồn máy chủ.",
+          payload: "X-Request-Id, X-Content-Type-Options: nosniff, X-Frame-Options: DENY"
+        },
+        {
+          order: 2,
+          edgeId: "e_cc_rate_auth",
+          action: "CORS kiểm tra nguồn trang web hợp lệ → RateLimiter kiểm tra ngưỡng IP (vượt trả 429 + Retry-After).",
+          beginnerNote: "CORS ngăn trang web lạ giả mạo gọi lén API của bạn; RateLimiter giống van điều tiết lưu lượng chống tấn công dội bom request (DoS).",
+          payload: "429 application/problem+json (RFC 7807)"
+        },
+        {
+          order: 3,
+          edgeId: "e_auth_ctrl_svc",
+          action: "Chỉ các request hợp lệ, sạch sẽ và đúng hạn mức mới được phép đi vào Controller & Service nghiệp vụ.",
+          beginnerNote: "Nhờ dọn sạch các vấn đề bảo mật/log ở lớp Middleware bên ngoài, code trong Controller và Service trở nên cực kỳ ngắn gọn và dễ đọc.",
+          payload: "Clean Request → Application Layer"
+        }
       ]
     },
     {
@@ -1008,13 +1485,43 @@ export const ARCHITECTURE_DATASET: ArchitectureDataset = {
       aspect: "identity",
       actor: "System",
       name: "Refresh Token Rotation & Chặn Token Reuse Attack",
-      summary: "Phát hiện kẻ tấn công dùng lại Refresh Token đã bị thu hồi và lập tức vô hiệu hóa toàn bộ phiên của nạn nhân.",
+      summary: "Phát hiện kẻ tấn công dùng lại Refresh Token đã bị thu hồi và lập tức khóa toàn bộ phiên đăng nhập của nạn nhân.",
       steps: [
-        { order: 1, edgeId: "e_cc_rate_auth", action: "Client gửi Refresh Token qua endpoint POST /api/v1/auth/refresh (có RateLimit).", payload: "{ refreshToken }" },
-        { order: 2, edgeId: "e_auth_ctrl_svc", action: "AuthController gọi RefreshTokenAsync.", payload: "IAuthService.RefreshTokenAsync()" },
-        { order: 3, edgeId: "e_auth_svc_sec", action: "Băm SHA-256 chuỗi refreshToken đầu vào để đối chiếu an toàn.", payload: "HashRefreshToken(rawToken)" },
-        { order: 4, edgeId: "e_auth_svc_repo", action: "Truy vấn bản ghi token; nếu IsRevoked == true → kích hoạt RevokeAllByUserIdAsync!", payload: "Reuse Attack Detected → Thu hồi toàn bộ phiên" },
-        { order: 5, edgeId: "e_repo_users_db", action: "Lưu trạng thái thu hồi khẩn cấp (hoặc xoay vòng cặp token mới nếu hợp lệ).", payload: "401 Unauthorized (Reuse) | 200 OK (Rotated)" }
+        {
+          order: 1,
+          edgeId: "e_cc_rate_auth",
+          action: "Client gửi Refresh Token cũ qua POST /api/v1/auth/refresh khi Access Token 60 phút đã hết hạn.",
+          beginnerNote: "Access Token chỉ sống ngắn (60 phút) để giảm rủi ro nếu bị lộ; khi hết hạn, trình duyệt âm thầm dùng Refresh Token để đổi lấy cặp vé mới.",
+          payload: "{ refreshToken }"
+        },
+        {
+          order: 2,
+          edgeId: "e_auth_ctrl_svc",
+          action: "AuthController chuyển Refresh Token xuống AuthService.RefreshTokenAsync().",
+          beginnerNote: "Mỗi Refresh Token chỉ được phép dùng ĐÚNG 1 LẦN rồi hủy bỏ (gọi là Token Rotation).",
+          payload: "IAuthService.RefreshTokenAsync()"
+        },
+        {
+          order: 3,
+          edgeId: "e_auth_svc_sec",
+          action: "Băm SHA-256 chuỗi token nhận được để tra cứu trong bảng RefreshTokens.",
+          beginnerNote: "Không bao giờ lưu chuỗi Refresh Token thô trong DB để tránh bị đánh cắp hàng loạt nếu lộ file sao lưu DB.",
+          payload: "HashRefreshToken(rawToken)"
+        },
+        {
+          order: 4,
+          edgeId: "e_auth_svc_repo",
+          action: "Nếu bản ghi token đã có IsRevoked == true → phát hiện Reuse Attack → gọi RevokeAllByUserIdAsync()!",
+          beginnerNote: "Vì vé này đã từng đổi rồi mà nay lại có ai đó mang ra dùng lại, chắc chắn 1 trong 2 bên (bạn hoặc hacker) đã bị lộ vé → hệ thống 'kéo cầu dao' đăng xuất tất cả thiết bị để bảo vệ tài khoản ngay lập tức!",
+          payload: "Reuse Attack Detected → Thu hồi toàn bộ phiên"
+        },
+        {
+          order: 5,
+          edgeId: "e_repo_users_db",
+          action: "Lưu trạng thái thu hồi khẩn cấp (hoặc xoay vòng cấp cặp token mới nếu hợp lệ).",
+          beginnerNote: "Người dùng thật chỉ cần đăng nhập lại bằng mật khẩu, còn hacker sẽ bị đá văng ngay lập tức.",
+          payload: "401 Unauthorized (Reuse) | 200 OK (Rotated)"
+        }
       ]
     },
     {
@@ -1024,13 +1531,43 @@ export const ARCHITECTURE_DATASET: ArchitectureDataset = {
       aspect: "content",
       actor: "System",
       name: "Cập nhật bài viết chống ghi đè (Optimistic Concurrency)",
-      summary: "Ngăn hai người biên tập cùng lúc ghi đè mất dữ liệu bằng ConcurrencyToken (Guid) trả về HTTP 409 Conflict.",
+      summary: "Ngăn hai người biên tập cùng lúc ghi đè mất dữ liệu của nhau bằng ConcurrencyToken (Guid) trả về 409 Conflict.",
       steps: [
-        { order: 1, edgeId: "e_cc_rate_articles", action: "Kiểm tra quyền sở hữu bài viết qua ArticleOwnerOrHostHandler.", payload: "PUT /api/v1/articles/{id}" },
-        { order: 2, edgeId: "e_art_ctrl_svc", action: "ArticlesController chuyển ArticleUpdateDto (kèm ConcurrencyToken) vào ArticleService.", payload: "{ title, markdownContent, concurrencyToken }" },
-        { order: 3, edgeId: "e_art_svc_dom", action: "So sánh dto.ConcurrencyToken != article.ConcurrencyToken → ném ConcurrencyConflictException (409) hoặc xoay vòng Guid mới.", payload: "409 Conflict nếu bản cũ | Tái tạo ArticleBlocks nếu hợp lệ" },
-        { order: 4, edgeId: "e_art_svc_repo", action: "Cập nhật Article, ContentSha256 và danh sách ArticleBlocks mới.", payload: "IArticleRepository.Update()" },
-        { order: 5, edgeId: "e_repo_art_db", action: "EF Core đối chiếu cột IsConcurrencyToken khi SaveChangesAsync.", payload: "200 OK + ConcurrencyToken mới" }
+        {
+          order: 1,
+          edgeId: "e_cc_rate_articles",
+          action: "Kiểm tra quyền sở hữu bài viết qua ArticleOwnerOrHostHandler (chỉ tác giả gốc hoặc Host mới được sửa).",
+          beginnerNote: "Dù cùng là giảng viên (Presenter), người B cũng không được tự ý sửa bài viết của người A.",
+          payload: "PUT /api/v1/articles/{id}"
+        },
+        {
+          order: 2,
+          edgeId: "e_art_ctrl_svc",
+          action: "ArticlesController gửi nội dung mới kèm mã phiên bản cũ (ConcurrencyToken) vào ArticleService.UpdateAsync().",
+          beginnerNote: "ConcurrencyToken giống như 'số phiên bản' của tài liệu lúc bạn mở lên để sửa.",
+          payload: "{ title, markdownContent, concurrencyToken }"
+        },
+        {
+          order: 3,
+          edgeId: "e_art_svc_dom",
+          action: "So sánh dto.ConcurrencyToken != article.ConcurrencyToken → nếu khác nhau lập tức ném lỗi 409 Conflict.",
+          beginnerNote: "Nếu trong lúc bạn đang gõ, người khác đã kịp lưu bản mới hơn, hệ thống sẽ báo lỗi 409 để bạn tải bản mới về gộp lại thay vì âm thầm xóa mất công sức của người kia.",
+          payload: "ConcurrencyConflictException (409) | Xoay vòng Guid mới"
+        },
+        {
+          order: 4,
+          edgeId: "e_art_svc_repo",
+          action: "Nếu khớp phiên bản: tính lại SHA-256, tạo ConcurrencyToken mới và tái tạo danh sách ArticleBlocks.",
+          beginnerNote: "Bất kỳ thay đổi nào về đoạn văn/tiêu đề đều được đồng bộ lại vào bảng ArticleBlocks để mục lục và Spotlight luôn chính xác.",
+          payload: "IArticleRepository.Update()"
+        },
+        {
+          order: 5,
+          edgeId: "e_repo_art_db",
+          action: "EF Core đối chiếu cột IsConcurrencyToken ngay trong câu lệnh SQL UPDATE và lưu xuống DB.",
+          beginnerNote: "Kiểm tra kép ở cả tầng Service lẫn tầng SQL giúp chống đụng độ ngay cả khi 2 người bấm nút Lưu trong cùng một mili-giây.",
+          payload: "200 OK + ConcurrencyToken mới"
+        }
       ]
     },
     {
@@ -1040,12 +1577,36 @@ export const ARCHITECTURE_DATASET: ArchitectureDataset = {
       aspect: "ingestion",
       actor: "System",
       name: "Producer–Consumer nạp YouTube qua Channel<T> & SSRF Guard",
-      summary: "Tách hoàn toàn tác vụ gọi mạng ngoài YouTube khỏi luồng HTTP để đảm bảo API luôn phản hồi < 20ms.",
+      summary: "Tách hoàn toàn tác vụ gọi mạng ngoài YouTube khỏi luồng HTTP để đảm bảo API luôn phản hồi tức thì.",
       steps: [
-        { order: 1, edgeId: "e_ing_ctrl_queue", action: "Producer (Controller) ghi YouTubeIngestionJob vào Bounded Channel<T> và trả 202 ngay.", payload: "MemoryCache[taskId] = Queued" },
-        { order: 2, edgeId: "e_ing_worker_queue", action: "Consumer (Worker) đọc Channel bất đồng bộ, gọi HttpYouTubeTranscriptProvider có SSRF Whitelist.", payload: "Whitelist: *.youtube.com, *.googlevideo.com" },
-        { order: 3, edgeId: "e_ing_worker_fmt", action: "Parse JSON3/XML fallback, làm sạch HTML và ghép thành Markdown theo từng phút.", payload: "YouTubeTranscriptFormatter" },
-        { order: 4, edgeId: "e_ing_worker_art", action: "Tạo DI Scope mới, gọi IArticleService.CreateAsync() và lưu trạng thái Completed.", payload: "MemoryCache[taskId] = Completed + ArticleSlug" }
+        {
+          order: 1,
+          edgeId: "e_ing_ctrl_queue",
+          action: "Producer (Controller) ghi YouTubeIngestionJob vào hàng đợi Channel<T> và lưu trạng thái Queued trên RAM.",
+          beginnerNote: "Channel<T> giống như 'băng chuyền' nối giữa quầy nhận đơn (Controller) và nhân viên xử lý hậu cần (Worker) trong cùng một tiến trình .NET cực nhanh.",
+          payload: "MemoryCache[taskId] = Queued → 202 Accepted"
+        },
+        {
+          order: 2,
+          edgeId: "e_ing_worker_queue",
+          action: "Consumer (Worker) rút job từ Channel, kiểm tra tên miền HTTPS bằng SSRF Guard rồi tải phụ đề.",
+          beginnerNote: "SSRF Guard chặn mọi link trỏ về 127.0.0.1 hay 169.254.169.254 để kẻ xấu không lợi dụng máy chủ của bạn quét mạng nội bộ.",
+          payload: "Whitelist: *.youtube.com, *.googlevideo.com"
+        },
+        {
+          order: 3,
+          edgeId: "e_ing_worker_fmt",
+          action: "Phân tích JSON3/XML fallback, lọc bỏ thẻ HTML rác và nhóm văn bản theo mốc 60 giây.",
+          beginnerNote: "YouTube đôi khi trả định dạng JSON3, đôi khi trả XML — bộ Formatter hỗ trợ cả hai để ít bị lỗi nhất có thể.",
+          payload: "YouTubeTranscriptFormatter.FormatMarkdown()"
+        },
+        {
+          order: 4,
+          edgeId: "e_ing_worker_art",
+          action: "Worker tạo DI Scope mới, gọi ArticleService.CreateAsync() lưu bài Nháp và cập nhật Task Store thành Completed.",
+          beginnerNote: "Vì Worker sống suốt đời ứng dụng (Singleton) còn DbContext chỉ sống theo từng lượt (Scoped), Worker bắt buộc phải mở một Scope riêng cho mỗi video.",
+          payload: "MemoryCache[taskId] = Completed + ArticleSlug"
+        }
       ]
     },
     {
@@ -1055,56 +1616,217 @@ export const ARCHITECTURE_DATASET: ArchitectureDataset = {
       aspect: "content",
       actor: "System",
       name: "Đóng gói ZIP dự phòng & Viết lại đường dẫn Assets",
-      summary: "Biến bài viết Web thành kho lưu trữ độc lập mở được ngay trong Obsidian / PKM cục bộ không cần Internet.",
+      summary: "Biến bài viết Web thành kho lưu trữ độc lập mở được ngay trong Obsidian / PKM cục bộ không cần mạng.",
       steps: [
-        { order: 1, edgeId: "e_art_ctrl_zip", action: "Nhận yêu cầu xuất tệp nén từ trình duyệt.", payload: "GET /api/v1/articles/{id}/export-zip" },
-        { order: 2, edgeId: "e_zip_svc_art", action: "Gọi ArticleService tạo ArticleBundleDto chứa Markdown gốc & danh sách ảnh.", payload: "Regex trích xuất /api/v1/files/{storedName}" },
-        { order: 3, edgeId: "e_zip_svc_files", action: "Đọc từng tệp nhị phân an toàn (chống Path Traversal) đưa vào thư mục assets/ trong ZipArchive.", payload: "Rewrite link → ./assets/{fileName}" },
-        { order: 4, edgeId: "e_art_svc_repo", action: "Đính kèm YAML Frontmatter (title, slug, tags, sha256) và article-bundle.json rồi stream về Client.", payload: "Content-Type: application/zip" }
+        {
+          order: 1,
+          edgeId: "e_art_ctrl_zip",
+          action: "Nhận yêu cầu xuất tệp nén ZIP từ trình duyệt.",
+          beginnerNote: "Dành cho người dùng chỉ dùng trình duyệt Web mà chưa cài phần mềm Desktop PKM.",
+          payload: "GET /api/v1/articles/{id}/export-zip"
+        },
+        {
+          order: 2,
+          edgeId: "e_zip_svc_art",
+          action: "Lấy gói ArticleBundleDto và dùng Regex tìm tất cả ảnh /api/v1/files/{storedName} trong nội dung Markdown.",
+          beginnerNote: "Quét bài viết để biết bài có nhúng những tấm ảnh minh họa nào cần đem đi theo.",
+          payload: "Regex extract /api/v1/files/..."
+        },
+        {
+          order: 3,
+          edgeId: "e_zip_svc_files",
+          action: "Đọc từng tệp nhị phân an toàn (qua chống Path Traversal), nén vào thư mục assets/ và đổi link sang ./assets/...",
+          beginnerNote: "Đổi link từ địa chỉ web sang thư mục nội bộ để khi mang sang máy tính khác vẫn xem được ảnh ngoại tuyến.",
+          payload: "ZipArchive + Rewrite → ./assets/{fileName}"
+        },
+        {
+          order: 4,
+          edgeId: "e_art_svc_repo",
+          action: "Chèn YAML Frontmatter (title, slug, tags, sha256) lên đầu file .md, đính kèm article-bundle.json và trả về trình duyệt.",
+          beginnerNote: "YAML Frontmatter là phần đầu chuẩn của các phần mềm ghi chú như Obsidian để tự nhận diện thẻ tag và tiêu đề.",
+          payload: "Content-Type: application/zip"
+        }
+      ]
+    },
+    {
+      id: "seq_file_4layer_guard",
+      code: "SEQ-06",
+      category: "sequence",
+      aspect: "files",
+      actor: "System",
+      name: "Hàng rào 4 tầng kiểm tra tệp upload (Magic Bytes 512B)",
+      summary: "Ngăn chặn mã độc giả mạo đuôi ảnh bằng cách đối chiếu chữ ký nhị phân gốc của tệp trước khi ghi xuống ổ đĩa.",
+      steps: [
+        {
+          order: 1,
+          edgeId: "e_cc_rate_files",
+          action: "Chặn ở biên bằng Upload RateLimiter và MultipartBodyLengthLimit (20MB).",
+          beginnerNote: "Từ chối ngay các gói tin khổng lồ trước khi tốn CPU đọc nội dung bên trong.",
+          payload: "MaxFilesPerRequest = 5, MaxRequestTotalBytes = 15MB"
+        },
+        {
+          order: 2,
+          edgeId: "e_files_ctrl_port",
+          action: "Kiểm tra file không rỗng và đối chiếu giới hạn từ FileStorageOptions.",
+          beginnerNote: "Các giới hạn (5MB, đuôi cho phép) được đọc từ file cấu hình (Options Pattern) nên có thể chỉnh nhanh mà không cần sửa code.",
+          payload: "FileStorageOptions (ValidateOnStart)"
+        },
+        {
+          order: 3,
+          edgeId: "e_files_port_infra",
+          action: "Kiểm tra tuần tự 4 lớp: (1) <= 5MB → (2) Whitelist đuôi tệp → (3) MIME Type → (4) Đọc 512 byte đầu (Magic Bytes) rồi đổi tên Guid.",
+          beginnerNote: "Kẻ xấu có thể dễ dàng đổi tên 'virus.exe' thành 'anh.png', nhưng 4 byte đầu của file PNG thật luôn bắt buộc là '89 50 4E 47' — lớp Magic Bytes sẽ bắt bài ngay lập tức!",
+          payload: "IncrementalHash (SHA-256) + Guid.NewGuid() + Extension"
+        }
       ]
     },
     {
       id: "seq_collab_crdt",
-      code: "SEQ-06",
-      category: "sequence",
-      aspect: "realtime",
-      actor: "System",
-      name: "Cộng tác thời gian thực: Con trỏ LERP & Yjs CRDT Binary Relay",
-      summary: "Truyền tải tọa độ con trỏ mượt 60fps và gói cập nhật nhị phân Yjs qua SignalR MessagePack không ghi đĩa.",
-      steps: [
-        { order: 1, edgeId: "e_cc_rate_hub", action: "Client kết nối /hubs/collaboration xác thực JWT qua query string ?access_token=...", payload: "Protocol: MessagePackHubProtocol" },
-        { order: 2, edgeId: "e_hub_svc", action: "Kiểm tra Spotlight & quyền CanInteract (chặn con trỏ Audience khi Spotlight bật).", payload: "Audience Cursor Suppression" },
-        { order: 3, edgeId: "e_hub_cache", action: "Đệm vị trí con trỏ (Sliding TTL 30s) & Yjs delta byte[] trên IMemoryCache rồi broadcast tới doc:{articleId}.", payload: "ReceiveCursorPosition | ReceiveCrdtUpdate" }
-      ]
-    },
-    {
-      id: "seq_heartbeat_eviction",
       code: "SEQ-07",
       category: "sequence",
       aspect: "realtime",
       actor: "System",
-      name: "Worker giám sát Heartbeat (Eviction 30s & Auto-Revoke 60s)",
-      summary: "Vòng lặp nền quét mỗi 5 giây để giữ trạng thái phòng học luôn sạch, tránh con trỏ ma và quyền bị treo.",
+      name: "Cộng tác thời gian thực: Con trỏ LERP & Yjs CRDT Binary Relay",
+      summary: "Truyền tải tọa độ con trỏ mượt 60fps và gói cập nhật nhị phân Yjs qua SignalR MessagePack thuần RAM.",
       steps: [
-        { order: 1, edgeId: "e_worker_cr_hub", action: "ClassroomHeartbeatMonitorService quét danh sách kết nối mỗi 5s; ngắt kết nối im lặng > 30s.", payload: "Broadcast: ParticipantEvicted" },
-        { order: 2, edgeId: "e_hub_cache", action: "Thu hồi quyền tương tác khi PermissionExpiresAtUtc đã quá 60s và dọn RAM presence.", payload: "Broadcast: InteractivePermissionUpdated(false)" },
-        { order: 3, edgeId: "e_worker_cr_svc", action: "Đồng bộ trạng thái phòng với ClassroomSessionService khi cần cập nhật DB.", payload: "ClassroomPresenceTracker" }
+        {
+          order: 1,
+          edgeId: "e_cc_rate_hub",
+          action: "Client nối tới /hubs/collaboration bằng JWT qua ?access_token=... và nén nhị phân MessagePack.",
+          beginnerNote: "Vì trình duyệt không cho gắn Header Authorization lên kết nối WebSocket chuẩn, SignalR đọc token từ tham số URL ?access_token=...",
+          payload: "Protocol: MessagePackHubProtocol"
+        },
+        {
+          order: 2,
+          edgeId: "e_hub_svc",
+          action: "Kiểm tra Spotlight & quyền CanInteract: tự chặn phát con trỏ học viên khi Spotlight đang bật (Audience Cursor Suppression).",
+          beginnerNote: "Giúp giảm >95% lượng gói tin rác và giữ màn hình lớp học sạch sẽ khi giảng viên đang tập trung thuyết trình.",
+          payload: "Audience Cursor Suppression"
+        },
+        {
+          order: 3,
+          edgeId: "e_hub_cache",
+          action: "Đệm vị trí con trỏ [0..1] (Sliding TTL 30s) & delta Yjs CRDT byte[] trên IMemoryCache rồi phát tới nhóm doc:{articleId}.",
+          beginnerNote: "Dữ liệu con trỏ thay đổi liên tục mỗi vài chục mili-giây nên chỉ lưu tạm trên RAM (hết 30s tự xóa), không bao giờ ghi xuống CSDL gây chậm hệ thống.",
+          payload: "ReceiveCursorPosition | ReceiveCrdtUpdate"
+        }
+      ]
+    },
+    {
+      id: "seq_heartbeat_eviction",
+      code: "SEQ-08",
+      category: "sequence",
+      aspect: "realtime",
+      actor: "System",
+      name: "Worker giám sát Heartbeat (Eviction 30s & Auto-Revoke 60s)",
+      summary: "Vòng lặp nền quét mỗi 5 giây để dọn kết nối rớt mạng đột ngột (tránh con trỏ ma) và tự thu hồi quyền 60s.",
+      steps: [
+        {
+          order: 1,
+          edgeId: "e_worker_cr_hub",
+          action: "ClassroomHeartbeatMonitorService quét mỗi 5s: nếu kết nối im lặng > 30s (mất mạng/tắt máy ngang) sẽ tự động loại bỏ.",
+          beginnerNote: "Khi ai đó bị cúp điện, trình duyệt không kịp gửi lời chào tạm biệt; nhịp tim (Heartbeat) giúp máy chủ phát hiện và dọn sạch 'bóng ma' sau 30 giây.",
+          payload: "Broadcast: ParticipantEvicted"
+        },
+        {
+          order: 2,
+          edgeId: "e_hub_cache",
+          action: "Thu hồi quyền tương tác khi hết hạn 60s và dọn bộ đệm hiện diện trên RAM.",
+          beginnerNote: "Giảng viên không cần phải nhớ bấm tắt quyền thủ công cho từng học viên sau khi họ phát biểu xong.",
+          payload: "Broadcast: InteractivePermissionUpdated(false)"
+        },
+        {
+          order: 3,
+          edgeId: "e_worker_cr_svc",
+          action: "Đồng bộ lại trạng thái thành viên và bộ đếm phòng học với ClassroomPresenceTracker.",
+          beginnerNote: "Giữ cho số lượng người đang học hiển thị trên giao diện luôn khớp thực tế.",
+          payload: "ClassroomPresenceTracker"
+        }
       ]
     },
     {
       id: "seq_sweeper_and_seeder",
-      code: "SEQ-08",
+      code: "SEQ-09",
       category: "sequence",
       aspect: "ops",
       actor: "System",
-      name: "Dọn phòng hết hạn (Sweeper) & Nạp 500 bài viết (CatalogSeeder)",
-      summary: "Các tác vụ hệ thống tự động đóng phòng bỏ trống >15p và khởi tạo dữ liệu mẫu idempotent 500 bài.",
+      name: "Dọn phòng hết hạn (Sweeper) & Nạp 500 bài (CatalogSeeder)",
+      summary: "Tác vụ nền tự động đóng phòng bỏ trống >15 phút và CLI nạp idempotent 500 bài viết học thuật theo docs/topic.txt.",
       steps: [
-        { order: 1, edgeId: "e_worker_cr_svc", action: "ClassroomSessionSweeperService định kỳ tìm các phòng quá ExpiresAtUtc hoặc trống > 15 phút.", payload: "SweepExpiredAndIdleSessionsAsync()" },
-        { order: 2, edgeId: "e_sess_svc_repo", action: "Chuyển trạng thái sang Completed, tắt Spotlight và ghi nhận EndedAt.", payload: "SessionStatus.Completed" },
-        { order: 3, edgeId: "e_repo_sess_db", action: "Lưu trạng thái đóng phòng xuống EF Core.", payload: "SaveChangesAsync()" },
-        { order: 4, edgeId: "e_diag_seed_tax", action: "Khi chạy --seed-catalog-500: KnowledgeCatalogSeeder nạp idempotent 7 Topic, 38 Aspect, 76 Category & 500 bài viết.", payload: "Batch 100 articles/commit" },
-        { order: 5, edgeId: "e_diag_db", action: "Đảm bảo Migrations đã áp dụng đầy đủ trên SQLite / SQL Server 2022.", payload: "Database.MigrateAsync()" }
+        {
+          order: 1,
+          edgeId: "e_worker_cr_svc",
+          action: "ClassroomSessionSweeperService định kỳ quét tìm các phòng quá ExpiresAtUtc hoặc trống người quá 15 phút.",
+          beginnerNote: "Giống như bác bảo vệ đi kiểm tra cuối giờ: thấy lớp nào đã hết giờ hoặc không còn ai ngồi học quá 15 phút thì tự động tắt đèn đóng cửa.",
+          payload: "SweepExpiredAndIdleSessionsAsync()"
+        },
+        {
+          order: 2,
+          edgeId: "e_sess_svc_repo",
+          action: "Chuyển trạng thái phòng sang Completed, tắt Spotlight và ghi nhận thời điểm kết thúc EndedAt.",
+          beginnerNote: "Phòng cũ vẫn được lưu lại lịch sử trong DB để thống kê chứ không bị xóa mất dấu vết.",
+          payload: "SessionStatus.Completed"
+        },
+        {
+          order: 3,
+          edgeId: "e_repo_sess_db",
+          action: "Lưu trạng thái đóng phòng xuống EF Core.",
+          beginnerNote: "Hoàn tất vòng đời phòng học một cách tự động mà không cần quản trị viên can thiệp.",
+          payload: "SaveChangesAsync()"
+        },
+        {
+          order: 4,
+          edgeId: "e_diag_seed_tax",
+          action: "Khi chạy cờ --seed-catalog-500: KnowledgeCatalogSeeder nạp idempotent 7 Topic, 38 Aspect, 76 Category và 500 bài viết.",
+          beginnerNote: "Idempotent nghĩa là bạn có chạy lệnh nạp 2 lần hay 10 lần thì hệ thống cũng chỉ giữ đúng 500 bài chứ không bao giờ tạo dữ liệu bị nhân đôi.",
+          payload: "Batch 100 bài/lượt commit"
+        },
+        {
+          order: 5,
+          edgeId: "e_diag_db",
+          action: "Đảm bảo toàn bộ EF Core Migrations đã cập nhật đầy đủ trên SQLite hoặc SQL Server 2022.",
+          beginnerNote: "Tự động tạo bảng mới nếu máy lập trình viên vừa mới tải mã nguồn về lần đầu.",
+          payload: "Database.MigrateAsync()"
+        }
+      ]
+    },
+    {
+      id: "seq_diagnostics_lab_student",
+      code: "SEQ-10",
+      category: "sequence",
+      aspect: "ops",
+      actor: "System",
+      name: "Chẩn đoán DB, Kiểm chứng DI Lifetimes & Lab CRUD Sinh viên",
+      summary: "Nhóm luồng quan sát hệ thống (Migrations, đếm bảng, Transient/Scoped/Singleton) và bài thực hành CRUD N-Tier chuẩn.",
+      steps: [
+        {
+          order: 1,
+          edgeId: "e_ops_ctrl_svc",
+          action: "DiagnosticsController / StudentsController gọi các dịch vụ kiểm chứng vòng đời DI hoặc StudentService.",
+          beginnerNote: "Đây là 'phòng thí nghiệm' nhỏ gọn trong dự án: người mới có thể nhìn vào StudentsController → StudentService để học cách viết 1 tính năng CRUD 3 tầng đơn giản nhất trước khi đọc các phần phức tạp như SignalR.",
+          payload: "GET /api/v1/diagnostics/lifetimes | /api/v1/students"
+        },
+        {
+          order: 2,
+          edgeId: "e_ops_svc_dom",
+          action: "Thao tác với thực thể Student kế thừa BaseEntity (có sẵn Id, CreatedAt, IsDeleted).",
+          beginnerNote: "Minh họa cách mọi thực thể trong hệ thống đều tái sử dụng khung BaseEntity chung để không phải viết lặp lại các cột ngày tạo/xóa mềm.",
+          payload: "Student(FullName, Major, Gpa)"
+        },
+        {
+          order: 3,
+          edgeId: "e_ops_svc_diag",
+          action: "Gọi DatabaseDiagnosticsService (đọc Migrations & thống kê số dòng mỗi bảng) hoặc StudentRepository.",
+          beginnerNote: "Giúp lập trình viên kiểm tra nhanh xem CSDL đã kết nối thông suốt chưa và hiện đang có bao nhiêu bài viết/tài khoản.",
+          payload: "DatabaseDiagnosticsService / StudentRepository"
+        },
+        {
+          order: 4,
+          edgeId: "e_diag_db",
+          action: "Truy vấn trực tiếp qua ApplicationDbContext và trả về báo cáo JSON chuẩn ApiResponse<T>.",
+          beginnerNote: "Mọi API dù là nghiệp vụ chính hay chẩn đoán đều dùng chung 1 vỏ JSON ApiResponse<T> để Frontend xử lý đồng nhất.",
+          payload: "200 OK { canConnect: true, appliedMigrations, tableCounts }"
+        }
       ]
     }
   ]

@@ -200,8 +200,8 @@ export const ComponentCardNode = memo(function ComponentCardNode({
   return (
     <div
       style={{
-        width: 224,
-        height: 84,
+        width: 220,
+        height: 82,
         opacity: isDimmed ? 0.15 : 1
       }}
       className={`group relative flex h-full w-full flex-col justify-between overflow-hidden rounded-xl border bg-[var(--bg-surface)] px-3 py-2.5 transition-all duration-200 ${

@@ -19,6 +19,7 @@ import {
   EyeOff,
   GitFork,
   Layers,
+  Lightbulb,
   Maximize2,
   PanelLeft,
   Pause,
@@ -30,7 +31,8 @@ import {
 import { useCallback, useEffect, useMemo, useState } from "react";
 import {
   ARCHITECTURE_EDGE_TYPES,
-  type ArchitectureFlowEdge
+  type ArchitectureFlowEdge,
+  type CorridorRouteKind
 } from "@/components/architecture/ArchitectureEdge";
 import {
   ARCHITECTURE_NODE_TYPES,
@@ -47,9 +49,11 @@ import {
   computeSwimlaneLayout,
   getFlowsPassingThroughNode,
   LAYOUT_CONSTANTS,
+  type CorridorGeometry,
   type PositionedNode
 } from "@/lib/architecture/graph-engine";
 import type {
+  ArchitectureEdge as ArchEdgeSchema,
   EdgeDirection,
   FocusScopeMode,
   VerticalAspectId
@@ -57,26 +61,139 @@ import type {
 
 type MatrixFlowNode = SwimlaneFlowNode | ColumnHeaderFlowNode | ComponentFlowNode;
 
-function chooseHandles(
+interface ComputedEdgeRoute {
+  sourceHandle: string;
+  targetHandle: string;
+  routeKind: CorridorRouteKind;
+  corridorCoord?: number;
+}
+
+/**
+ * Tạo độ lệch nhỏ ổn định (deterministic) cho từng cạnh để nhiều cạnh chạy cùng hành lang không bị chồng khít lên nhau.
+ */
+function deterministicOffset(edgeId: string, spreadPx: number): number {
+  let hash = 0;
+  for (let i = 0; i < edgeId.length; i++) {
+    hash = (hash * 31 + edgeId.charCodeAt(i)) | 0;
+  }
+  const slots = 5;
+  const idx = Math.abs(hash) % slots; // 0..4
+  return (idx - 2) * spreadPx;
+}
+
+/**
+ * Định tuyến thông minh tránh đè qua bất kỳ thẻ ô nào:
+ * 1. Cạnh vượt >= 2 cột: đi theo hành lang ngang trống (trên Tầng 1, dưới Tầng 4 hoặc giữa hai tầng).
+ * 2. Cạnh cùng cột nhưng phải nhảy qua ô anh em đang xếp chồng: rẽ sang rãnh dọc bên hông cột.
+ * 3. Cạnh kề trực tiếp không có vật cản: dùng đường smoothstep mượt.
+ */
+function computeObstacleFreeRoute(
+  edge: ArchEdgeSchema,
   sourcePos: PositionedNode,
-  targetPos: PositionedNode
-): { sourceHandle: string; targetHandle: string } {
+  targetPos: PositionedNode,
+  allPositioned: PositionedNode[],
+  corridors: CorridorGeometry
+): ComputedEdgeRoute {
+  const colDiff = Math.abs(sourcePos.columnIndex - targetPos.columnIndex);
+  const sameColumn = colDiff === 0;
+
+  // Case 1: Cạnh vượt >= 2 cột → dùng hành lang ngang (Horizontal Bus Highway)
+  if (colDiff >= 2) {
+    const jitter = deterministicOffset(edge.id, 5);
+    const minLayer = Math.min(sourcePos.layerOrder, targetPos.layerOrder);
+    const maxLayer = Math.max(sourcePos.layerOrder, targetPos.layerOrder);
+
+    // Hai đầu đều ở Tầng 1 (WebAPI) -> đi hẳn trên hành lang trên cùng (Top Bus)
+    if (minLayer === 0 && maxLayer === 0) {
+      return {
+        sourceHandle: "s-top",
+        targetHandle: "t-top",
+        routeKind: "horizontal-bus",
+        corridorCoord: corridors.topBusY + jitter
+      };
+    }
+
+    // Hai đầu đều ở Tầng 4 (Infrastructure) -> đi hẳn dưới hành lang đáy (Bottom Bus)
+    if (minLayer === 3 && maxLayer === 3) {
+      return {
+        sourceHandle: "s-bottom",
+        targetHandle: "t-bottom",
+        routeKind: "horizontal-bus",
+        corridorCoord: corridors.bottomBusY + jitter
+      };
+    }
+
+    // Hai đầu ở giữa (Application / Domain hoặc khác tầng) -> chọn hành lang giữa hai tầng gần nhất
+    let busKey = "application-domain";
+    if (minLayer === 0 && maxLayer <= 1) {
+      busKey = "webapi-application";
+    } else if (minLayer >= 2) {
+      busKey = "domain-infrastructure";
+    }
+    const busY = (corridors.interLaneBusY[busKey] ?? corridors.topBusY) + jitter;
+    const sCy = sourcePos.y + sourcePos.height / 2;
+    const tCy = targetPos.y + targetPos.height / 2;
+
+    return {
+      sourceHandle: busY < sCy ? "s-top" : "s-bottom",
+      targetHandle: busY < tCy ? "t-top" : "t-bottom",
+      routeKind: "horizontal-bus",
+      corridorCoord: busY
+    };
+  }
+
+  // Case 2: Cạnh cùng cột nhưng có ô anh em nằm chắn giữa source và target → rẽ ra rãnh dọc bên hông cột
+  if (sameColumn) {
+    const sCy = sourcePos.y + sourcePos.height / 2;
+    const tCy = targetPos.y + targetPos.height / 2;
+    const minY = Math.min(sCy, tCy);
+    const maxY = Math.max(sCy, tCy);
+
+    const hasIntermediateObstacle = allPositioned.some(
+      (p) =>
+        p.node.id !== sourcePos.node.id &&
+        p.node.id !== targetPos.node.id &&
+        p.columnIndex === sourcePos.columnIndex &&
+        p.y + p.height / 2 > minY + 10 &&
+        p.y + p.height / 2 < maxY - 10
+    );
+
+    if (hasIntermediateObstacle) {
+      const useLeftGutter = sourcePos.slotIndex % 2 === 0;
+      const baseGutter = useLeftGutter
+        ? corridors.columnLeftGutterX[sourcePos.node.aspect]
+        : corridors.columnRightGutterX[sourcePos.node.aspect];
+      const jitter = deterministicOffset(edge.id, 4);
+
+      return {
+        sourceHandle: useLeftGutter ? "s-left" : "s-right",
+        targetHandle: useLeftGutter ? "t-left" : "t-right",
+        routeKind: "vertical-gutter",
+        corridorCoord: baseGutter + jitter
+      };
+    }
+
+    // Cùng cột, không có ô chắn giữa → đi thẳng trên/dưới (tự tạo đường cong S nhẹ vì các tầng đã xếp lệch nhịp!)
+    return tCy >= sCy
+      ? { sourceHandle: "s-bottom", targetHandle: "t-top", routeKind: "direct" }
+      : { sourceHandle: "s-top", targetHandle: "t-bottom", routeKind: "direct" };
+  }
+
+  // Case 3: Hai cột liền kề (colDiff === 1)
   const sCx = sourcePos.x + sourcePos.width / 2;
   const sCy = sourcePos.y + sourcePos.height / 2;
   const tCx = targetPos.x + targetPos.width / 2;
   const tCy = targetPos.y + targetPos.height / 2;
-  const dx = tCx - sCx;
-  const dy = tCy - sCy;
 
-  if (Math.abs(dy) >= Math.abs(dx) * 0.75) {
-    return dy >= 0
-      ? { sourceHandle: "s-bottom", targetHandle: "t-top" }
-      : { sourceHandle: "s-top", targetHandle: "t-bottom" };
+  if (Math.abs(tCy - sCy) > 120) {
+    return tCy >= sCy
+      ? { sourceHandle: "s-bottom", targetHandle: "t-top", routeKind: "direct" }
+      : { sourceHandle: "s-top", targetHandle: "t-bottom", routeKind: "direct" };
   }
 
-  return dx >= 0
-    ? { sourceHandle: "s-right", targetHandle: "t-left" }
-    : { sourceHandle: "s-left", targetHandle: "t-right" };
+  return tCx >= sCx
+    ? { sourceHandle: "s-right", targetHandle: "t-left", routeKind: "direct" }
+    : { sourceHandle: "s-left", targetHandle: "t-right", routeKind: "direct" };
 }
 
 function ArchitectureExplorerCanvas() {
@@ -110,7 +227,6 @@ function ArchitectureExplorerCanvas() {
     [layout.positionedNodes]
   );
 
-  // Active flow highlight
   const flowHighlight = useMemo(() => {
     if (!activeFlowId) {
       return null;
@@ -118,7 +234,6 @@ function ArchitectureExplorerCanvas() {
     return computeFlowHighlight(ARCHITECTURE_DATASET, activeFlowId, activeStepIndex);
   }, [activeFlowId, activeStepIndex]);
 
-  // Active node focus (when no flow is active)
   const nodeFocus = useMemo(() => {
     if (!selectedNodeId || activeFlowId) {
       return null;
@@ -132,38 +247,76 @@ function ArchitectureExplorerCanvas() {
     setActiveStepIndex(null);
     setActiveAspectFilter(null);
     setIsPlaying(false);
-    setTimeout(() => {
-      fitView({ padding: 0.08, duration: 350 });
-    }, 30);
+    window.setTimeout(() => {
+      fitView({ padding: 0.06, duration: 350 });
+    }, 40);
   }, [fitView]);
 
-  const handleSelectFlow = useCallback((flowId: string | null) => {
-    setIsPlaying(false);
-    if (!flowId) {
+  const handleSelectFlow = useCallback(
+    (flowId: string | null) => {
+      setIsPlaying(false);
+      if (!flowId) {
+        setActiveFlowId(null);
+        setActiveStepIndex(null);
+        window.setTimeout(() => {
+          fitView({ padding: 0.06, duration: 320 });
+        }, 40);
+        return;
+      }
+      setEdgeDirection("runtime");
+      setSelectedNodeId(null);
+      setActiveAspectFilter(null);
+      setActiveFlowId(flowId);
+      setActiveStepIndex(0);
+
+      // Tự động phóng lớn vừa khít các thành phần thuộc luồng để dễ đọc nhãn & số bước
+      const hl = computeFlowHighlight(ARCHITECTURE_DATASET, flowId, 0);
+      if (hl && hl.activeNodeIds.size > 0) {
+        window.setTimeout(() => {
+          fitView({
+            nodes: Array.from(hl.activeNodeIds).map((id) => ({ id })),
+            padding: 0.34,
+            duration: 420
+          });
+        }, 50);
+      }
+    },
+    [fitView]
+  );
+
+  const handleSelectAspect = useCallback(
+    (aspectId: VerticalAspectId | null) => {
+      setIsPlaying(false);
       setActiveFlowId(null);
       setActiveStepIndex(null);
-      return;
-    }
-    setEdgeDirection("runtime");
-    setSelectedNodeId(null);
-    setActiveAspectFilter(null);
-    setActiveFlowId(flowId);
-    setActiveStepIndex(0);
-  }, []);
+      setSelectedNodeId(null);
+      setActiveAspectFilter((prev) => {
+        const next = prev === aspectId ? null : aspectId;
+        window.setTimeout(() => {
+          if (next) {
+            const aspectNodes = ARCHITECTURE_DATASET.nodes
+              .filter((n) => n.aspect === next)
+              .map((n) => ({ id: n.id }));
+            if (aspectNodes.length > 0) {
+              fitView({ nodes: aspectNodes, padding: 0.28, duration: 380 });
+            }
+          } else {
+            fitView({ padding: 0.06, duration: 320 });
+          }
+        }, 40);
+        return next;
+      });
+    },
+    [fitView]
+  );
 
-  const handleSelectAspect = useCallback((aspectId: VerticalAspectId | null) => {
-    setIsPlaying(false);
-    setActiveFlowId(null);
-    setActiveStepIndex(null);
-    setSelectedNodeId(null);
-    setActiveAspectFilter((prev) => (prev === aspectId ? null : aspectId));
-  }, []);
+  const handleToggleColumnAspect = useCallback(
+    (aspectId: VerticalAspectId) => {
+      handleSelectAspect(aspectId);
+    },
+    [handleSelectAspect]
+  );
 
-  const handleToggleColumnAspect = useCallback((aspectId: VerticalAspectId) => {
-    handleSelectAspect(aspectId);
-  }, [handleSelectAspect]);
-
-  // Auto-play timer for step-by-step playback
   useEffect(() => {
     if (!isPlaying || !flowHighlight) {
       return;
@@ -181,12 +334,11 @@ function ArchitectureExplorerCanvas() {
         }
         return prev + 1;
       });
-    }, 2400);
+    }, 3200);
 
     return () => window.clearInterval(timer);
   }, [isPlaying, flowHighlight]);
 
-  // Keyboard shortcuts: Esc (reset), ArrowLeft/ArrowRight (steps), Space (play/pause)
   useEffect(() => {
     function onKeyDown(event: KeyboardEvent) {
       const target = event.target as HTMLElement | null;
@@ -231,7 +383,6 @@ function ArchitectureExplorerCanvas() {
     return () => window.removeEventListener("keydown", onKeyDown);
   }, [flowHighlight, activeStepIndex, handleReset]);
 
-  // Compute React Flow nodes
   const flowNodes = useMemo<MatrixFlowNode[]>(() => {
     const hasFocus = Boolean(flowHighlight || nodeFocus || activeAspectFilter);
 
@@ -283,14 +434,8 @@ function ArchitectureExplorerCanvas() {
         isCurrentStepEndpoint =
           flowHighlight.currentSourceId === archNode.id ||
           flowHighlight.currentTargetId === archNode.id;
-
-        if (activeStepIndex !== null) {
-          isHighlighted = inFlow;
-          isDimmed = !inFlow;
-        } else {
-          isHighlighted = inFlow;
-          isDimmed = !inFlow;
-        }
+        isHighlighted = inFlow;
+        isDimmed = !inFlow;
       } else if (nodeFocus) {
         const inFocus = nodeFocus.activeNodeIds.has(archNode.id);
         isHighlighted = inFocus;
@@ -328,12 +473,10 @@ function ArchitectureExplorerCanvas() {
     flowHighlight,
     nodeFocus,
     activeAspectFilter,
-    activeStepIndex,
     selectedNodeId,
     handleToggleColumnAspect
   ]);
 
-  // Compute React Flow edges
   const flowEdges = useMemo<ArchitectureFlowEdge[]>(() => {
     const visibleEdges = ARCHITECTURE_DATASET.edges.filter((edge) => {
       if (flowHighlight) {
@@ -343,7 +486,6 @@ function ArchitectureExplorerCanvas() {
         return false;
       }
       if (edge.crossCutting && !showCrossCuttingEdges) {
-        // Auto-reveal cross-cutting edge if selected node directly touches it
         if (nodeFocus && nodeFocus.activeEdgeIds.has(edge.id)) {
           return true;
         }
@@ -355,7 +497,13 @@ function ArchitectureExplorerCanvas() {
     return visibleEdges.map((edge) => {
       const sourcePos = positionedMap.get(edge.source)!;
       const targetPos = positionedMap.get(edge.target)!;
-      const { sourceHandle, targetHandle } = chooseHandles(sourcePos, targetPos);
+      const route = computeObstacleFreeRoute(
+        edge,
+        sourcePos,
+        targetPos,
+        layout.positionedNodes,
+        layout.corridors
+      );
 
       let isDimmed = false;
       let isHighlighted = false;
@@ -394,8 +542,8 @@ function ArchitectureExplorerCanvas() {
         type: "architectureEdge",
         source: edge.source,
         target: edge.target,
-        sourceHandle,
-        targetHandle,
+        sourceHandle: route.sourceHandle,
+        targetHandle: route.targetHandle,
         zIndex: isCurrentStep ? 40 : isHighlighted ? 20 : 1,
         markerEnd: {
           type: MarkerType.ArrowClosed,
@@ -411,7 +559,9 @@ function ArchitectureExplorerCanvas() {
           isDimmed,
           isHighlighted,
           isCurrentStep,
-          stepOrders
+          stepOrders,
+          routeKind: route.routeKind,
+          corridorCoord: route.corridorCoord
         }
       };
     });
@@ -422,6 +572,8 @@ function ArchitectureExplorerCanvas() {
     nodeFocus,
     activeAspectFilter,
     positionedMap,
+    layout.positionedNodes,
+    layout.corridors,
     nodeMap
   ]);
 
@@ -460,44 +612,43 @@ function ArchitectureExplorerCanvas() {
   }, [selectedNodeId, activeFlowId, activeAspectFilter]);
 
   return (
-    <div className="flex flex-col">
-      {/* Editorial Top Header Band */}
+    <div className="flex flex-col overflow-x-clip">
+      {/* Compact Editorial Top Header Band (fits 1280×800 without clipping playback bar) */}
       <section className="border-b border-[var(--border-hairline)] bg-[var(--bg-surface)]">
-        <div className="mx-auto flex max-w-[1600px] flex-col gap-3 px-4 py-4 sm:px-6 lg:flex-row lg:items-center lg:justify-between">
-          <div>
-            <div className="flex items-center gap-2 text-xs font-semibold text-[var(--accent-primary)]">
-              <Workflow className="h-3.5 w-3.5" />
-              <span>Bản đồ Kiến trúc Tương tác · Clean Architecture × 7 MECE Vertical Aspects</span>
+        <div className="mx-auto flex max-w-[1600px] flex-wrap items-center justify-between gap-2 px-4 py-2.5 sm:px-6">
+          <div className="flex min-w-0 items-center gap-3">
+            <span className="hidden h-8 w-8 shrink-0 items-center justify-center rounded-lg bg-[var(--accent-soft)] text-[var(--accent-primary)] sm:inline-flex">
+              <Workflow className="h-4 w-4" />
+            </span>
+            <div className="min-w-0">
+              <h1 className="truncate font-serif text-lg font-bold tracking-tight text-[var(--text-primary)] sm:text-xl">
+                Kiến Trúc Backend The Ecosystem
+              </h1>
+              <p className="truncate text-[11.5px] text-[var(--text-secondary)]">
+                Ma trận Lai 4 tầng Clean Architecture × 7 Khía cạnh MECE — Bấm ô để xem chi tiết hoặc chọn kịch bản chạy từng bước.
+              </p>
             </div>
-            <h1 className="mt-1 font-serif text-2xl font-bold tracking-tight text-[var(--text-primary)] sm:text-3xl">
-              Kiến Trúc Backend The Ecosystem
-            </h1>
-            <p className="mt-1 max-w-3xl text-xs leading-relaxed text-[var(--text-secondary)] sm:text-sm">
-              Trực quan hóa 4 tầng phụ thuộc hướng vào lõi (Domain) giao cắt với 7 khía cạnh chức năng
-              và dải Cross-Cutting. Bấm vào từng thành phần để xem chi tiết, hoặc chọn kịch bản bên trái
-              để chạy từng bước luồng thực thi.
-            </p>
           </div>
 
-          <div className="flex flex-wrap items-center gap-2 text-xs">
-            <span className="rounded-lg border border-[var(--border-hairline)] bg-[var(--bg-subtle)] px-2.5 py-1 font-mono font-semibold text-[var(--text-primary)]">
+          <div className="flex flex-wrap items-center gap-1.5 text-[11px]">
+            <span className="rounded-md border border-[var(--border-hairline)] bg-[var(--bg-subtle)] px-2 py-0.5 font-mono font-semibold text-[var(--text-primary)]">
               {ARCHITECTURE_DATASET.layers.length} Tầng
             </span>
-            <span className="rounded-lg border border-[var(--border-hairline)] bg-[var(--bg-subtle)] px-2.5 py-1 font-mono font-semibold text-[var(--text-primary)]">
+            <span className="rounded-md border border-[var(--border-hairline)] bg-[var(--bg-subtle)] px-2 py-0.5 font-mono font-semibold text-[var(--text-primary)]">
               7 MECE + CC
             </span>
-            <span className="rounded-lg border border-[var(--border-hairline)] bg-[var(--bg-subtle)] px-2.5 py-1 font-mono font-semibold text-[var(--text-primary)]">
+            <span className="rounded-md border border-[var(--border-hairline)] bg-[var(--bg-subtle)] px-2 py-0.5 font-mono font-semibold text-[var(--text-primary)]">
               {ARCHITECTURE_DATASET.nodes.length} Thành phần
             </span>
-            <span className="rounded-lg border border-[var(--border-hairline)] bg-[var(--bg-subtle)] px-2.5 py-1 font-mono font-semibold text-[var(--text-primary)]">
+            <span className="rounded-md border border-[var(--accent-primary)]/40 bg-[var(--accent-soft)] px-2 py-0.5 font-mono font-semibold text-[var(--accent-primary)]">
               {ARCHITECTURE_DATASET.flows.length} Kịch bản
             </span>
           </div>
         </div>
       </section>
 
-      {/* Interactive Workspace Area */}
-      <div className="flex min-h-[720px] flex-col lg:h-[calc(100vh-11.5rem)] lg:flex-row">
+      {/* Interactive Workspace Area — fits cleanly in remaining viewport height */}
+      <div className="relative flex min-h-[620px] flex-col overflow-hidden lg:h-[calc(100vh-8.25rem)] lg:flex-row">
         {/* Left Scenario Sidebar */}
         {sidebarOpen ? (
           <ScenarioSidebar
@@ -510,10 +661,10 @@ function ArchitectureExplorerCanvas() {
           />
         ) : null}
 
-        {/* Center Matrix Canvas */}
-        <div className="relative flex min-h-[540px] flex-1 flex-col bg-[var(--bg-canvas)]">
-          {/* Floating Canvas Toolbar */}
-          <div className="z-20 flex flex-wrap items-center justify-between gap-2 border-b border-[var(--border-hairline)] bg-[var(--bg-surface)]/95 px-3 py-2 backdrop-blur-xs">
+        {/* Center Column: Toolbar + React Flow Canvas + Docked Bottom Playback Panel */}
+        <div className="relative flex min-w-0 flex-1 flex-col bg-[var(--bg-canvas)]">
+          {/* Canvas Toolbar */}
+          <div className="z-20 flex flex-wrap items-center justify-between gap-2 border-b border-[var(--border-hairline)] bg-[var(--bg-surface)]/95 px-3 py-1.5 backdrop-blur-xs">
             <div className="flex flex-wrap items-center gap-1.5">
               <button
                 type="button"
@@ -522,10 +673,9 @@ function ArchitectureExplorerCanvas() {
                 className="inline-flex h-8 items-center gap-1.5 rounded-lg border border-[var(--border-hairline)] bg-[var(--bg-canvas)] px-2.5 text-xs font-medium text-[var(--text-secondary)] hover:text-[var(--text-primary)]"
               >
                 <PanelLeft className="h-3.5 w-3.5" />
-                <span className="hidden sm:inline">{sidebarOpen ? "Ẩn kịch bản" : "Mở kịch bản"}</span>
+                <span className="hidden xl:inline">{sidebarOpen ? "Ẩn kịch bản" : "Mở kịch bản"}</span>
               </button>
 
-              {/* Toggle Runtime vs Static Dependencies */}
               <div
                 role="group"
                 aria-label="Chế độ đường nối"
@@ -560,11 +710,10 @@ function ArchitectureExplorerCanvas() {
                   }`}
                 >
                   <Layers className="h-3.5 w-3.5" />
-                  <span>Static Dependencies (DIP)</span>
+                  <span>Static DIP</span>
                 </button>
               </div>
 
-              {/* Cross-Cutting Edges Toggle */}
               <button
                 type="button"
                 onClick={() => setShowCrossCuttingEdges((prev) => !prev)}
@@ -586,7 +735,7 @@ function ArchitectureExplorerCanvas() {
             <div className="flex items-center gap-1.5">
               <button
                 type="button"
-                onClick={() => fitView({ padding: 0.08, duration: 300 })}
+                onClick={() => fitView({ padding: 0.06, duration: 300 })}
                 title="Thu gọn toàn bộ sơ đồ vừa màn hình"
                 className="inline-flex h-8 items-center gap-1.5 rounded-lg border border-[var(--border-hairline)] bg-[var(--bg-canvas)] px-2.5 text-xs font-medium text-[var(--text-secondary)] hover:text-[var(--text-primary)]"
               >
@@ -609,7 +758,7 @@ function ArchitectureExplorerCanvas() {
           </div>
 
           {/* React Flow Interactive Canvas */}
-          <div className="relative flex-1">
+          <div className="relative min-h-[340px] flex-1">
             <ReactFlow
               nodes={flowNodes}
               edges={flowEdges}
@@ -618,9 +767,9 @@ function ArchitectureExplorerCanvas() {
               onNodeClick={handleNodeClick}
               onPaneClick={handlePaneClick}
               fitView
-              fitViewOptions={{ padding: 0.08 }}
-              minZoom={0.28}
-              maxZoom={1.65}
+              fitViewOptions={{ padding: 0.06 }}
+              minZoom={0.25}
+              maxZoom={1.7}
               nodesDraggable={false}
               nodesConnectable={false}
               proOptions={{ hideAttribution: true }}
@@ -637,7 +786,8 @@ function ArchitectureExplorerCanvas() {
                 position="bottom-right"
                 pannable
                 zoomable
-                className="!hidden sm:!block"
+                className="!hidden md:!block"
+                style={{ width: 150, height: 96 }}
                 nodeColor={(n) => {
                   if (n.type !== "componentCard") {
                     return "transparent";
@@ -647,173 +797,192 @@ function ArchitectureExplorerCanvas() {
                 }}
               />
             </ReactFlow>
+          </div>
 
-            {/* Bottom Step-by-Step Playback Bar */}
-            {flowHighlight ? (
-              <div
-                data-testid="arch-playback-bar"
-                className="pointer-events-auto absolute right-3 bottom-3 left-3 z-30 mx-auto max-w-3xl rounded-xl border border-[var(--border-strong)] bg-[var(--bg-surface)]/95 p-3 shadow-lg backdrop-blur-md"
-              >
-                <div className="flex flex-wrap items-center justify-between gap-2">
-                  <div className="flex min-w-0 items-center gap-2">
-                    <span className="shrink-0 rounded-md bg-[var(--accent-primary)] px-2 py-0.5 font-mono text-[11px] font-bold text-[var(--accent-on-primary)]">
-                      {flowHighlight.flow.code}
-                    </span>
-                    <p className="truncate text-xs font-bold text-[var(--text-primary)] sm:text-sm">
-                      {flowHighlight.flow.name}
-                    </p>
-                  </div>
+          {/* Docked Bottom Step-by-Step Playback Panel (never covers Layer 4 or clips off-screen!) */}
+          {flowHighlight ? (
+            <div
+              data-testid="arch-playback-bar"
+              className="z-20 border-t border-[var(--border-strong)] bg-[var(--bg-surface)] px-4 py-3 shadow-[0_-4px_16px_rgba(0,0,0,0.05)]"
+            >
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <div className="flex min-w-0 items-center gap-2">
+                  <span className="shrink-0 rounded-md bg-[var(--accent-primary)] px-2 py-0.5 font-mono text-[11px] font-bold text-[var(--accent-on-primary)]">
+                    {flowHighlight.flow.code}
+                  </span>
+                  <p className="truncate text-xs font-bold text-[var(--text-primary)] sm:text-sm">
+                    {flowHighlight.flow.name}
+                  </p>
+                </div>
 
-                  <div className="flex items-center gap-1">
+                <div className="flex items-center gap-1">
+                  <button
+                    type="button"
+                    aria-label="Bước trước"
+                    disabled={activeStepIndex === null || activeStepIndex <= 0}
+                    onClick={() => {
+                      setIsPlaying(false);
+                      setActiveStepIndex((prev) =>
+                        prev === null ? 0 : Math.max(0, prev - 1)
+                      );
+                    }}
+                    className="inline-flex h-7 w-7 items-center justify-center rounded-md border border-[var(--border-hairline)] bg-[var(--bg-canvas)] text-[var(--text-primary)] disabled:opacity-40"
+                  >
+                    <ChevronLeft className="h-4 w-4" />
+                  </button>
+
+                  <button
+                    type="button"
+                    aria-label={isPlaying ? "Tạm dừng" : "Chạy tự động"}
+                    onClick={() => {
+                      const total = flowHighlight.flow.steps.length;
+                      setIsPlaying((prev) => {
+                        if (!prev && (activeStepIndex === null || activeStepIndex >= total - 1)) {
+                          setActiveStepIndex(0);
+                        }
+                        return !prev;
+                      });
+                    }}
+                    className="inline-flex h-7 items-center gap-1 rounded-md bg-[var(--accent-primary)] px-2.5 text-xs font-semibold text-[var(--accent-on-primary)] hover:bg-[var(--accent-primary-hover)]"
+                  >
+                    {isPlaying ? <Pause className="h-3.5 w-3.5" /> : <Play className="h-3.5 w-3.5" />}
+                    <span>{isPlaying ? "Dừng" : "Chạy"}</span>
+                  </button>
+
+                  <button
+                    type="button"
+                    aria-label="Bước tiếp theo"
+                    disabled={
+                      activeStepIndex !== null &&
+                      activeStepIndex >= flowHighlight.flow.steps.length - 1
+                    }
+                    onClick={() => {
+                      setIsPlaying(false);
+                      setActiveStepIndex((prev) =>
+                        prev === null
+                          ? 0
+                          : Math.min(flowHighlight.flow.steps.length - 1, prev + 1)
+                      );
+                    }}
+                    className="inline-flex h-7 w-7 items-center justify-center rounded-md border border-[var(--border-hairline)] bg-[var(--bg-canvas)] text-[var(--text-primary)] disabled:opacity-40"
+                  >
+                    <ChevronRight className="h-4 w-4" />
+                  </button>
+
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setIsPlaying(false);
+                      setActiveStepIndex(null);
+                    }}
+                    className={`ml-1 rounded-md border px-2 py-1 text-[11px] font-semibold ${
+                      activeStepIndex === null
+                        ? "border-[var(--accent-primary)] bg-[var(--accent-soft)] text-[var(--accent-primary)]"
+                        : "border-[var(--border-hairline)] bg-[var(--bg-canvas)] text-[var(--text-secondary)]"
+                    }`}
+                  >
+                    Toàn luồng
+                  </button>
+
+                  <button
+                    type="button"
+                    aria-label="Đóng kịch bản"
+                    onClick={() => handleSelectFlow(null)}
+                    className="inline-flex h-7 w-7 items-center justify-center rounded-md border border-[var(--border-hairline)] text-[var(--text-secondary)] hover:bg-[var(--bg-subtle)] hover:text-[var(--text-primary)]"
+                  >
+                    <X className="h-3.5 w-3.5" />
+                  </button>
+                </div>
+              </div>
+
+              {/* Step Pills */}
+              <div className="mt-2 flex flex-wrap items-center gap-1">
+                {flowHighlight.flow.steps.map((step, idx) => {
+                  const isCurrent = activeStepIndex === idx;
+                  return (
                     <button
+                      key={`${step.order}-${step.edgeId}`}
                       type="button"
-                      aria-label="Bước trước"
-                      disabled={activeStepIndex === null || activeStepIndex <= 0}
                       onClick={() => {
                         setIsPlaying(false);
-                        setActiveStepIndex((prev) =>
-                          prev === null ? 0 : Math.max(0, prev - 1)
-                        );
+                        setActiveStepIndex(idx);
                       }}
-                      className="inline-flex h-8 w-8 items-center justify-center rounded-lg border border-[var(--border-hairline)] bg-[var(--bg-canvas)] text-[var(--text-primary)] disabled:opacity-40"
-                    >
-                      <ChevronLeft className="h-4 w-4" />
-                    </button>
-
-                    <button
-                      type="button"
-                      aria-label={isPlaying ? "Tạm dừng" : "Chạy tự động"}
-                      onClick={() => {
-                        const total = flowHighlight.flow.steps.length;
-                        setIsPlaying((prev) => {
-                          if (!prev && (activeStepIndex === null || activeStepIndex >= total - 1)) {
-                            setActiveStepIndex(0);
-                          }
-                          return !prev;
-                        });
-                      }}
-                      className="inline-flex h-8 items-center gap-1 rounded-lg bg-[var(--accent-primary)] px-2.5 text-xs font-semibold text-[var(--accent-on-primary)] hover:bg-[var(--accent-primary-hover)]"
-                    >
-                      {isPlaying ? <Pause className="h-3.5 w-3.5" /> : <Play className="h-3.5 w-3.5" />}
-                      <span>{isPlaying ? "Dừng" : "Chạy"}</span>
-                    </button>
-
-                    <button
-                      type="button"
-                      aria-label="Bước tiếp theo"
-                      disabled={
-                        activeStepIndex !== null &&
-                        activeStepIndex >= flowHighlight.flow.steps.length - 1
-                      }
-                      onClick={() => {
-                        setIsPlaying(false);
-                        setActiveStepIndex((prev) =>
-                          prev === null
-                            ? 0
-                            : Math.min(flowHighlight.flow.steps.length - 1, prev + 1)
-                        );
-                      }}
-                      className="inline-flex h-8 w-8 items-center justify-center rounded-lg border border-[var(--border-hairline)] bg-[var(--bg-canvas)] text-[var(--text-primary)] disabled:opacity-40"
-                    >
-                      <ChevronRight className="h-4 w-4" />
-                    </button>
-
-                    <button
-                      type="button"
-                      onClick={() => {
-                        setIsPlaying(false);
-                        setActiveStepIndex(null);
-                      }}
-                      className={`ml-1 rounded-lg border px-2 py-1 text-[11px] font-semibold ${
-                        activeStepIndex === null
-                          ? "border-[var(--accent-primary)] bg-[var(--accent-soft)] text-[var(--accent-primary)]"
-                          : "border-[var(--border-hairline)] bg-[var(--bg-canvas)] text-[var(--text-secondary)]"
+                      className={`inline-flex h-5.5 min-w-5.5 items-center justify-center rounded-full px-1.5 font-mono text-[11px] font-bold transition-colors ${
+                        isCurrent
+                          ? "bg-[var(--accent-primary)] text-[var(--accent-on-primary)]"
+                          : "border border-[var(--border-hairline)] bg-[var(--bg-canvas)] text-[var(--text-secondary)] hover:border-[var(--accent-primary)]"
                       }`}
                     >
-                      Toàn luồng
+                      {step.order}
                     </button>
+                  );
+                })}
+                <span className="ml-auto hidden font-mono text-[10px] text-[var(--text-muted)] xl:inline">
+                  ← / → chuyển bước · Space chạy/dừng · Esc thoát
+                </span>
+              </div>
 
-                    <button
-                      type="button"
-                      aria-label="Đóng kịch bản"
-                      onClick={() => handleSelectFlow(null)}
-                      className="inline-flex h-8 w-8 items-center justify-center rounded-lg border border-[var(--border-hairline)] text-[var(--text-secondary)] hover:bg-[var(--bg-subtle)] hover:text-[var(--text-primary)]"
-                    >
-                      <X className="h-4 w-4" />
-                    </button>
-                  </div>
-                </div>
-
-                {/* Step Selector Pills */}
-                <div className="mt-2.5 flex flex-wrap items-center gap-1">
-                  {flowHighlight.flow.steps.map((step, idx) => {
-                    const isCurrent = activeStepIndex === idx;
-                    return (
-                      <button
-                        key={`${step.order}-${step.edgeId}`}
-                        type="button"
-                        onClick={() => {
-                          setIsPlaying(false);
-                          setActiveStepIndex(idx);
-                        }}
-                        className={`inline-flex h-6 min-w-6 items-center justify-center rounded-full px-2 font-mono text-[11px] font-bold transition-colors ${
-                          isCurrent
-                            ? "bg-[var(--accent-primary)] text-[var(--accent-on-primary)]"
-                            : "border border-[var(--border-hairline)] bg-[var(--bg-canvas)] text-[var(--text-secondary)] hover:border-[var(--accent-primary)]"
-                        }`}
-                      >
-                        {step.order}
-                      </button>
-                    );
-                  })}
-                  <span className="ml-auto hidden font-mono text-[10px] text-[var(--text-muted)] sm:inline">
-                    Phím tắt: ← / → chuyển bước · Space chạy/dừng · Esc thoát
-                  </span>
-                </div>
-
-                {/* Active Step Note + Payload */}
-                <div className="mt-2.5 rounded-lg border border-[var(--border-hairline)] bg-[var(--bg-subtle)]/75 px-3 py-2">
-                  {currentStep ? (
-                    <div className="space-y-1">
-                      <p className="text-xs font-medium text-[var(--text-primary)]">
+              {/* Technical Action + Beginner-Friendly Explanation */}
+              <div className="mt-2 grid gap-2 md:grid-cols-12">
+                {currentStep ? (
+                  <>
+                    <div className="rounded-lg border border-[var(--border-hairline)] bg-[var(--bg-subtle)]/75 px-3 py-2 md:col-span-6">
+                      <p className="text-xs font-semibold leading-snug text-[var(--text-primary)]">
                         <span className="mr-1.5 font-mono font-bold text-[var(--accent-primary)]">
                           Bước {currentStep.order}/{flowHighlight.flow.steps.length}:
                         </span>
                         {currentStep.action}
                       </p>
                       {currentStep.payload ? (
-                        <p className="font-mono text-[11px] text-[var(--text-secondary)]">
+                        <p className="mt-1 truncate font-mono text-[10.5px] text-[var(--text-secondary)]" title={currentStep.payload}>
                           ↳ {currentStep.payload}
                         </p>
                       ) : null}
                     </div>
-                  ) : (
+
+                    <div
+                      data-testid="arch-beginner-note"
+                      className="flex items-start gap-2 rounded-lg border border-teal-300/60 bg-[var(--accent-soft)]/80 px-3 py-2 md:col-span-6 dark:border-teal-800/70"
+                    >
+                      <Lightbulb className="mt-0.5 h-3.5 w-3.5 shrink-0 text-[var(--accent-primary)]" />
+                      <p className="text-xs leading-relaxed text-[var(--text-primary)]">
+                        <span className="font-bold text-[var(--accent-primary)]">
+                          Gọi để làm gì?{" "}
+                        </span>
+                        {currentStep.beginnerNote}
+                      </p>
+                    </div>
+                  </>
+                ) : (
+                  <div className="rounded-lg border border-[var(--border-hairline)] bg-[var(--bg-subtle)]/75 px-3 py-2 md:col-span-12">
                     <p className="text-xs text-[var(--text-secondary)]">
                       {flowHighlight.flow.summary} — Bấm từng số bước hoặc nhấn{" "}
-                      <span className="font-semibold text-[var(--accent-primary)]">Chạy</span> để
-                      xem trình tự chi tiết.
+                      <span className="font-semibold text-[var(--accent-primary)]">Chạy</span> để xem
+                      giải thích chi tiết từng bước dành cho người mới.
                     </p>
-                  )}
-                </div>
+                  </div>
+                )}
               </div>
-            ) : null}
-          </div>
+            </div>
+          ) : null}
         </div>
 
-        {/* Right Slide-Over Inspector Drawer */}
+        {/* Right Slide-Over Inspector Drawer (overlay on 1280px so canvas never gets squeezed; docked on 2xl+) */}
         {selectedArchNode && nodeFocus ? (
-          <InspectorDrawer
-            node={selectedArchNode}
-            layer={layerMap.get(selectedArchNode.layer)!}
-            aspect={aspectMap.get(selectedArchNode.aspect)!}
-            focusMode={focusMode}
-            upstreamCount={nodeFocus.upstreamCount}
-            downstreamCount={nodeFocus.downstreamCount}
-            relatedFlows={relatedFlowsForSelected}
-            onChangeFocusMode={setFocusMode}
-            onSelectFlow={(flowId) => handleSelectFlow(flowId)}
-            onClose={() => setSelectedNodeId(null)}
-          />
+          <div className="z-30 lg:absolute lg:top-0 lg:right-0 lg:bottom-0 lg:shadow-xl 2xl:static 2xl:shadow-none">
+            <InspectorDrawer
+              node={selectedArchNode}
+              layer={layerMap.get(selectedArchNode.layer)!}
+              aspect={aspectMap.get(selectedArchNode.aspect)!}
+              focusMode={focusMode}
+              upstreamCount={nodeFocus.upstreamCount}
+              downstreamCount={nodeFocus.downstreamCount}
+              relatedFlows={relatedFlowsForSelected}
+              onChangeFocusMode={setFocusMode}
+              onSelectFlow={(flowId) => handleSelectFlow(flowId)}
+              onClose={() => setSelectedNodeId(null)}
+            />
+          </div>
         ) : null}
       </div>
     </div>

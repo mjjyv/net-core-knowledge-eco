@@ -390,6 +390,7 @@ test.describe("The Ecosystem Web-Only MVP E2E & Security Suite (Phase 23)", () =
     await expect(page.getByTestId("arch-playback-bar")).toBeVisible();
     await expect(page.getByTestId("arch-playback-bar")).toContainText("SEQ-02");
     await expect(page.getByTestId("arch-playback-bar")).toContainText("Bước 1/");
+    await expect(page.getByTestId("arch-beginner-note")).toContainText("Gọi để làm gì?");
 
     // Step forward via Next button
     await page.getByRole("button", { name: "Bước tiếp theo" }).click();
