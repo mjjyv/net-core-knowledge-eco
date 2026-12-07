@@ -101,12 +101,11 @@ public class SessionsController : ControllerBase
     }
 
     /// <summary>
-    /// Tham gia phiên lớp học (xác thực mật khẩu nếu có và ghi nhận SessionParticipant trong CSDL).
+    /// Tham gia phiên lớp học (Chủ phòng/Admin vào thẳng với trạng thái Approved; học viên mới tạo yêu cầu Pending chờ chủ phòng xác nhận).
     /// </summary>
     [HttpPost("{roomCode}/join")]
     [Authorize]
     [ProducesResponseType(typeof(ApiResponse<SessionParticipantResponseDto>), StatusCodes.Status200OK)]
-    [ProducesResponseType(typeof(ProblemDetails), StatusCodes.Status403Forbidden)]
     [ProducesResponseType(typeof(ProblemDetails), StatusCodes.Status404NotFound)]
     [ProducesResponseType(typeof(ProblemDetails), StatusCodes.Status409Conflict)]
     public async Task<ActionResult<ApiResponse<SessionParticipantResponseDto>>> Join(
@@ -127,15 +126,146 @@ public class SessionsController : ControllerBase
                     $"Không tìm thấy phòng học '{roomCode}' để tham gia."));
             }
 
-            return Ok(ApiResponse<SessionParticipantResponseDto>.Ok(participant, "Tham gia phiên lớp học thành công."));
-        }
-        catch (UnauthorizedAccessException ex)
-        {
-            return StatusCode(StatusCodes.Status403Forbidden, CreateProblemDetails(StatusCodes.Status403Forbidden, "Yêu cầu mật khẩu phòng học", ex.Message));
+            var message = participant.AdmissionStatus == ParticipantAdmissionStatus.Approved
+                ? "Tham gia phiên lớp học thành công."
+                : "Đã gửi yêu cầu vào phòng học. Vui lòng chờ chủ phòng xác nhận.";
+
+            return Ok(ApiResponse<SessionParticipantResponseDto>.Ok(participant, message));
         }
         catch (InvalidOperationException ex)
         {
             return Conflict(CreateProblemDetails(StatusCodes.Status409Conflict, "Phòng học đã đóng", ex.Message));
+        }
+    }
+
+    /// <summary>
+    /// Chủ phòng duyệt hoặc từ chối yêu cầu xin vào phòng học của thành viên đang chờ.
+    /// </summary>
+    [HttpPost("{roomCode}/participants/admission")]
+    [Authorize]
+    [ProducesResponseType(typeof(ApiResponse<SessionParticipantResponseDto>), StatusCodes.Status200OK)]
+    [ProducesResponseType(typeof(ProblemDetails), StatusCodes.Status403Forbidden)]
+    [ProducesResponseType(typeof(ProblemDetails), StatusCodes.Status404NotFound)]
+    public async Task<ActionResult<ApiResponse<SessionParticipantResponseDto>>> RespondAdmission(
+        [FromRoute] string roomCode,
+        [FromBody] RespondAdmissionDto dto,
+        CancellationToken cancellationToken = default)
+    {
+        try
+        {
+            var result = await _sessionService.RespondAdmissionAsync(
+                roomCode,
+                GetCurrentUserId(),
+                User.IsInRole(AuthConstants.Roles.Host),
+                dto,
+                cancellationToken);
+
+            if (result == null)
+            {
+                return NotFound(CreateProblemDetails(StatusCodes.Status404NotFound, "Không tìm thấy phòng học", $"Không tìm thấy phòng học '{roomCode}'."));
+            }
+
+            var msg = dto.Approve
+                ? "Đã chấp nhận thành viên vào phòng học."
+                : "Đã từ chối yêu cầu vào phòng học.";
+            return Ok(ApiResponse<SessionParticipantResponseDto>.Ok(result, msg));
+        }
+        catch (UnauthorizedAccessException ex)
+        {
+            return StatusCode(StatusCodes.Status403Forbidden, CreateProblemDetails(StatusCodes.Status403Forbidden, "Không có quyền xét duyệt", ex.Message));
+        }
+        catch (KeyNotFoundException ex)
+        {
+            return NotFound(CreateProblemDetails(StatusCodes.Status404NotFound, "Không tìm thấy yêu cầu tham gia", ex.Message));
+        }
+    }
+
+    /// <summary>
+    /// Thêm một bài viết mới (theo URL/slug hoặc ID) vào danh sách học của phòng đang diễn ra.
+    /// </summary>
+    [HttpPost("{roomCode}/articles")]
+    [Authorize]
+    [ProducesResponseType(typeof(ApiResponse<ClassroomSessionDetailResponseDto>), StatusCodes.Status200OK)]
+    [ProducesResponseType(typeof(ProblemDetails), StatusCodes.Status400BadRequest)]
+    [ProducesResponseType(typeof(ProblemDetails), StatusCodes.Status403Forbidden)]
+    [ProducesResponseType(typeof(ProblemDetails), StatusCodes.Status404NotFound)]
+    [ProducesResponseType(typeof(ProblemDetails), StatusCodes.Status409Conflict)]
+    public async Task<ActionResult<ApiResponse<ClassroomSessionDetailResponseDto>>> AddArticle(
+        [FromRoute] string roomCode,
+        [FromBody] AddClassroomArticleDto dto,
+        CancellationToken cancellationToken = default)
+    {
+        try
+        {
+            var updated = await _sessionService.AddArticleAsync(
+                roomCode,
+                GetCurrentUserId(),
+                User.IsInRole(AuthConstants.Roles.Host),
+                dto,
+                cancellationToken);
+
+            if (updated == null)
+            {
+                return NotFound(CreateProblemDetails(StatusCodes.Status404NotFound, "Không tìm thấy phòng học", $"Không tìm thấy phòng học '{roomCode}'."));
+            }
+
+            return Ok(ApiResponse<ClassroomSessionDetailResponseDto>.Ok(updated, "Đã thêm bài viết vào danh sách phòng học."));
+        }
+        catch (UnauthorizedAccessException ex)
+        {
+            return StatusCode(StatusCodes.Status403Forbidden, CreateProblemDetails(StatusCodes.Status403Forbidden, "Không có quyền thêm bài viết", ex.Message));
+        }
+        catch (KeyNotFoundException ex)
+        {
+            return BadRequest(CreateProblemDetails(StatusCodes.Status400BadRequest, "Không tìm thấy bài viết", ex.Message));
+        }
+        catch (ArgumentException ex)
+        {
+            return BadRequest(CreateProblemDetails(StatusCodes.Status400BadRequest, "Thiếu thông tin bài viết", ex.Message));
+        }
+        catch (InvalidOperationException ex)
+        {
+            return Conflict(CreateProblemDetails(StatusCodes.Status409Conflict, "Phòng học đã đóng", ex.Message));
+        }
+    }
+
+    /// <summary>
+    /// Chuyển bài viết đang trình chiếu chính thức trong phòng học (chủ phòng hoặc Admin).
+    /// </summary>
+    [HttpPut("{roomCode}/articles/active")]
+    [Authorize]
+    [ProducesResponseType(typeof(ApiResponse<ClassroomSessionDetailResponseDto>), StatusCodes.Status200OK)]
+    [ProducesResponseType(typeof(ProblemDetails), StatusCodes.Status400BadRequest)]
+    [ProducesResponseType(typeof(ProblemDetails), StatusCodes.Status403Forbidden)]
+    [ProducesResponseType(typeof(ProblemDetails), StatusCodes.Status404NotFound)]
+    public async Task<ActionResult<ApiResponse<ClassroomSessionDetailResponseDto>>> SetActiveArticle(
+        [FromRoute] string roomCode,
+        [FromBody] SetActiveClassroomArticleDto dto,
+        CancellationToken cancellationToken = default)
+    {
+        try
+        {
+            var updated = await _sessionService.SetActiveArticleAsync(
+                roomCode,
+                GetCurrentUserId(),
+                User.IsInRole(AuthConstants.Roles.Host),
+                dto.ArticleId,
+                cancellationToken);
+
+            if (updated == null)
+            {
+                return NotFound(CreateProblemDetails(StatusCodes.Status404NotFound, "Không tìm thấy phòng học", $"Không tìm thấy phòng học '{roomCode}'."));
+            }
+
+            return Ok(ApiResponse<ClassroomSessionDetailResponseDto>.Ok(updated, "Đã chuyển bài viết đang trình chiếu."));
+        }
+        catch (UnauthorizedAccessException ex)
+        {
+            return StatusCode(StatusCodes.Status403Forbidden, CreateProblemDetails(StatusCodes.Status403Forbidden, "Không có quyền điều phối", ex.Message));
+        }
+        catch (KeyNotFoundException ex)
+        {
+            return BadRequest(CreateProblemDetails(StatusCodes.Status400BadRequest, "Không tìm thấy bài viết", ex.Message));
         }
     }
 

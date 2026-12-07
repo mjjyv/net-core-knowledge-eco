@@ -2,6 +2,7 @@
 
 import {
   BookOpen,
+  ChevronDown,
   Code2,
   FileText,
   HardDrive,
@@ -22,14 +23,12 @@ import { useEffect, useState } from "react";
 import { useAuth } from "@/components/auth/AuthProvider";
 import { ThemeToggle } from "@/components/theme/ThemeToggle";
 
-const NAV_ITEMS = [
+const PRIMARY_NAV_ITEMS = [
   { href: "/", label: "Trang chủ", icon: BookOpen },
   { href: "/taxonomy", label: "Cây Tri Thức", icon: Layers },
   { href: "/articles", label: "Bài viết", icon: FileText },
   { href: "/workspace", label: "Workspace", icon: HardDrive },
-  { href: "/classroom", label: "Phòng học", icon: Radio },
-  { href: "/architecture", label: "Kiến trúc", icon: Network },
-  { href: "/playground", label: "Playground", icon: Code2 }
+  { href: "/classroom", label: "Phòng học", icon: Radio }
 ];
 
 const ROLE_BADGE_MAP: Record<string, string> = {
@@ -52,12 +51,21 @@ export function AppNavbar() {
   const router = useRouter();
   const { user, isAuthenticated, isLoading, hasRole, logout } = useAuth();
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
+  const [accountMenuOpen, setAccountMenuOpen] = useState(false);
 
   const canAuthor = isAuthenticated && hasRole("Host", "Presenter");
   const isHost = isAuthenticated && hasRole("Host");
 
+  const accountToolActive =
+    isRouteActive(pathname, "/account") ||
+    isRouteActive(pathname, "/architecture") ||
+    isRouteActive(pathname, "/playground") ||
+    isRouteActive(pathname, "/studio") ||
+    isRouteActive(pathname, "/admin");
+
   useEffect(() => {
     setMobileMenuOpen(false);
+    setAccountMenuOpen(false);
   }, [pathname]);
 
   useEffect(() => {
@@ -83,6 +91,7 @@ export function AppNavbar() {
 
   async function handleLogout() {
     setMobileMenuOpen(false);
+    setAccountMenuOpen(false);
     await logout();
     router.push("/");
   }
@@ -104,54 +113,25 @@ export function AppNavbar() {
               </span>
             </Link>
 
-            <nav className="hidden items-center gap-0.5 lg:flex" aria-label="Điều hướng chính">
-              {NAV_ITEMS.map((item) => {
+            <nav className="hidden items-center gap-1 lg:flex" aria-label="Điều hướng chính">
+              {PRIMARY_NAV_ITEMS.map((item) => {
                 const Icon = item.icon;
                 const active = isRouteActive(pathname, item.href);
                 return (
                   <Link
                     key={item.href}
                     href={item.href}
-                    className={`inline-flex shrink-0 items-center gap-1.5 rounded-lg px-2.5 py-2 text-[13px] font-medium whitespace-nowrap transition-colors ${
+                    className={`inline-flex shrink-0 items-center gap-1.5 rounded-lg px-3 py-2 text-[13.5px] font-medium whitespace-nowrap transition-colors ${
                       active
                         ? "bg-[var(--accent-soft)] text-[var(--accent-primary)]"
                         : "text-[var(--text-secondary)] hover:bg-[var(--bg-subtle)] hover:text-[var(--text-primary)]"
                     }`}
                   >
-                    <Icon className="hidden h-3.5 w-3.5 shrink-0 2xl:block" />
+                    <Icon className="h-3.5 w-3.5 shrink-0" />
                     <span>{item.label}</span>
                   </Link>
                 );
               })}
-
-              {canAuthor ? (
-                <Link
-                  href="/studio"
-                  className={`inline-flex shrink-0 items-center gap-1.5 rounded-lg px-2.5 py-2 text-[13px] font-medium whitespace-nowrap transition-colors ${
-                    isRouteActive(pathname, "/studio")
-                      ? "bg-[var(--accent-soft)] text-[var(--accent-primary)]"
-                      : "text-[var(--text-secondary)] hover:bg-[var(--bg-subtle)] hover:text-[var(--text-primary)]"
-                  }`}
-                >
-                  <PenSquare className="hidden h-3.5 w-3.5 shrink-0 2xl:block" />
-                  <span>Studio</span>
-                </Link>
-              ) : null}
-
-              {isHost ? (
-                <Link
-                  href="/admin"
-                  data-testid="nav-admin-link"
-                  className={`inline-flex shrink-0 items-center gap-1.5 rounded-lg px-2.5 py-2 text-[13px] font-medium whitespace-nowrap transition-colors ${
-                    isRouteActive(pathname, "/admin")
-                      ? "bg-[var(--accent-soft)] text-[var(--accent-primary)]"
-                      : "text-[var(--text-secondary)] hover:bg-[var(--bg-subtle)] hover:text-[var(--text-primary)]"
-                  }`}
-                >
-                  <ShieldCheck className="hidden h-3.5 w-3.5 shrink-0 2xl:block" />
-                  <span>Quản trị</span>
-                </Link>
-              ) : null}
             </nav>
           </div>
 
@@ -159,38 +139,180 @@ export function AppNavbar() {
             <ThemeToggle compact />
 
             {isLoading ? (
-              <div className="hidden h-9 w-32 animate-pulse rounded-lg bg-[var(--bg-subtle)] sm:block" />
+              <div className="hidden h-9 w-36 animate-pulse rounded-lg bg-[var(--bg-subtle)] sm:block" />
             ) : isAuthenticated && user ? (
               <div className="hidden items-center gap-2 sm:flex">
-                <Link
-                  href="/account"
-                  className="inline-flex h-10 shrink-0 items-center gap-1.5 rounded-lg border border-[var(--border-hairline)] bg-[var(--bg-surface)] px-2.5 text-[13px] font-medium whitespace-nowrap text-[var(--text-primary)] transition-colors hover:border-[var(--border-strong)] hover:bg-[var(--bg-subtle)]"
+                {/* Account Hover/Click Dropdown chứa Kiến trúc, Playground, Studio, Quản trị */}
+                <div
+                  className="relative"
+                  onMouseEnter={() => setAccountMenuOpen(true)}
+                  onMouseLeave={() => setAccountMenuOpen(false)}
                 >
-                  <UserCircle2 className="h-4 w-4 shrink-0 text-[var(--accent-primary)]" />
-                  <span className="max-w-[96px] truncate">{user.username}</span>
-                  <span
-                    className={`hidden shrink-0 items-center gap-1 rounded-full border px-2 py-0.5 text-[11px] font-semibold xl:inline-flex ${
-                      ROLE_BADGE_MAP[user.role] ?? ROLE_BADGE_MAP.Audience
+                  <Link
+                    href="/account"
+                    data-testid="nav-account-trigger"
+                    onFocus={() => setAccountMenuOpen(true)}
+                    className={`inline-flex h-10 shrink-0 items-center gap-1.5 rounded-lg border px-2.5 text-[13px] font-medium whitespace-nowrap transition-colors ${
+                      accountToolActive
+                        ? "border-[var(--accent-primary)]/60 bg-[var(--accent-soft)] text-[var(--accent-primary)]"
+                        : "border-[var(--border-hairline)] bg-[var(--bg-surface)] text-[var(--text-primary)] hover:border-[var(--border-strong)] hover:bg-[var(--bg-subtle)]"
                     }`}
                   >
-                    <ShieldCheck className="h-3 w-3 shrink-0" />
-                    {user.role}
-                  </span>
-                </Link>
+                    <UserCircle2 className="h-4 w-4 shrink-0 text-[var(--accent-primary)]" />
+                    <span className="max-w-[110px] truncate">{user.username}</span>
+                    <span
+                      className={`hidden shrink-0 items-center gap-1 rounded-full border px-2 py-0.5 text-[11px] font-semibold md:inline-flex ${
+                        ROLE_BADGE_MAP[user.role] ?? ROLE_BADGE_MAP.Audience
+                      }`}
+                    >
+                      <ShieldCheck className="h-3 w-3 shrink-0" />
+                      {user.role}
+                    </span>
+                    <ChevronDown
+                      className={`h-3.5 w-3.5 shrink-0 text-[var(--text-muted)] transition-transform ${
+                        accountMenuOpen ? "rotate-180" : ""
+                      }`}
+                    />
+                  </Link>
 
-                <button
-                  type="button"
-                  onClick={handleLogout}
-                  title="Đăng xuất"
-                  aria-label="Đăng xuất"
-                  className="inline-flex h-10 shrink-0 items-center gap-1.5 rounded-lg border border-[var(--border-hairline)] bg-[var(--bg-surface)] px-2.5 text-[13px] font-medium whitespace-nowrap text-[var(--text-secondary)] transition-colors hover:border-rose-300 hover:bg-rose-50 hover:text-rose-700 dark:hover:border-rose-800 dark:hover:bg-rose-950/60 dark:hover:text-rose-300"
-                >
-                  <LogOut className="h-4 w-4 shrink-0" />
-                  <span className="hidden xl:inline">Đăng xuất</span>
-                </button>
+                  {accountMenuOpen ? (
+                    <div
+                      data-testid="nav-account-dropdown"
+                      className="absolute top-full right-0 z-50 w-56 pt-1.5"
+                    >
+                      <div className="overflow-hidden rounded-xl border border-[var(--border-hairline)] bg-[var(--bg-surface)] p-1.5 shadow-xl">
+                        <div className="border-b border-[var(--border-hairline)] px-2.5 py-2">
+                          <p className="truncate text-xs font-bold text-[var(--text-primary)]">
+                            {user.fullName || user.username}
+                          </p>
+                          <p className="truncate text-[11px] text-[var(--text-muted)]">
+                            {user.email}
+                          </p>
+                        </div>
+
+                        <div className="space-y-0.5 py-1">
+                          <Link
+                            href="/account"
+                            className={`flex items-center gap-2 rounded-lg px-2.5 py-2 text-xs font-medium transition-colors ${
+                              isRouteActive(pathname, "/account")
+                                ? "bg-[var(--accent-soft)] text-[var(--accent-primary)]"
+                                : "text-[var(--text-primary)] hover:bg-[var(--bg-subtle)]"
+                            }`}
+                          >
+                            <UserCircle2 className="h-3.5 w-3.5 shrink-0" />
+                            <span>Hồ sơ tài khoản</span>
+                          </Link>
+
+                          <Link
+                            href="/architecture"
+                            data-testid="nav-architecture-link"
+                            className={`flex items-center gap-2 rounded-lg px-2.5 py-2 text-xs font-medium transition-colors ${
+                              isRouteActive(pathname, "/architecture")
+                                ? "bg-[var(--accent-soft)] text-[var(--accent-primary)]"
+                                : "text-[var(--text-primary)] hover:bg-[var(--bg-subtle)]"
+                            }`}
+                          >
+                            <Network className="h-3.5 w-3.5 shrink-0" />
+                            <span>Kiến trúc hệ thống</span>
+                          </Link>
+
+                          <Link
+                            href="/playground"
+                            data-testid="nav-playground-link"
+                            className={`flex items-center gap-2 rounded-lg px-2.5 py-2 text-xs font-medium transition-colors ${
+                              isRouteActive(pathname, "/playground")
+                                ? "bg-[var(--accent-soft)] text-[var(--accent-primary)]"
+                                : "text-[var(--text-primary)] hover:bg-[var(--bg-subtle)]"
+                            }`}
+                          >
+                            <Code2 className="h-3.5 w-3.5 shrink-0" />
+                            <span>Playground AST</span>
+                          </Link>
+
+                          {canAuthor ? (
+                            <Link
+                              href="/studio"
+                              data-testid="nav-studio-link"
+                              className={`flex items-center gap-2 rounded-lg px-2.5 py-2 text-xs font-medium transition-colors ${
+                                isRouteActive(pathname, "/studio")
+                                  ? "bg-[var(--accent-soft)] text-[var(--accent-primary)]"
+                                  : "text-[var(--text-primary)] hover:bg-[var(--bg-subtle)]"
+                              }`}
+                            >
+                              <PenSquare className="h-3.5 w-3.5 shrink-0" />
+                              <span>Studio Tác giả</span>
+                            </Link>
+                          ) : null}
+
+                          {isHost ? (
+                            <Link
+                              href="/admin"
+                              data-testid="nav-admin-link"
+                              className={`flex items-center gap-2 rounded-lg px-2.5 py-2 text-xs font-medium transition-colors ${
+                                isRouteActive(pathname, "/admin")
+                                  ? "bg-[var(--accent-soft)] text-[var(--accent-primary)]"
+                                  : "text-[var(--text-primary)] hover:bg-[var(--bg-subtle)]"
+                              }`}
+                            >
+                              <ShieldCheck className="h-3.5 w-3.5 shrink-0" />
+                              <span>Quản trị hệ thống</span>
+                            </Link>
+                          ) : null}
+                        </div>
+
+                        <div className="border-t border-[var(--border-hairline)] pt-1">
+                          <button
+                            type="button"
+                            onClick={handleLogout}
+                            className="flex w-full items-center gap-2 rounded-lg px-2.5 py-2 text-xs font-semibold text-rose-700 transition-colors hover:bg-rose-50 dark:text-rose-300 dark:hover:bg-rose-950/50"
+                          >
+                            <LogOut className="h-3.5 w-3.5 shrink-0" />
+                            <span>Đăng xuất</span>
+                          </button>
+                        </div>
+                      </div>
+                    </div>
+                  ) : null}
+                </div>
               </div>
             ) : (
               <div className="hidden items-center gap-2 sm:flex">
+                <div
+                  className="relative"
+                  onMouseEnter={() => setAccountMenuOpen(true)}
+                  onMouseLeave={() => setAccountMenuOpen(false)}
+                >
+                  <button
+                    type="button"
+                    onClick={() => setAccountMenuOpen((prev) => !prev)}
+                    className="inline-flex h-10 shrink-0 items-center gap-1 rounded-lg border border-[var(--border-hairline)] bg-[var(--bg-surface)] px-2.5 text-xs font-medium text-[var(--text-secondary)] transition-colors hover:bg-[var(--bg-subtle)] hover:text-[var(--text-primary)]"
+                  >
+                    <span>Công cụ</span>
+                    <ChevronDown className="h-3.5 w-3.5" />
+                  </button>
+
+                  {accountMenuOpen ? (
+                    <div className="absolute top-full right-0 z-50 w-48 pt-1.5">
+                      <div className="rounded-xl border border-[var(--border-hairline)] bg-[var(--bg-surface)] p-1.5 shadow-xl">
+                        <Link
+                          href="/architecture"
+                          className="flex items-center gap-2 rounded-lg px-2.5 py-2 text-xs font-medium text-[var(--text-primary)] hover:bg-[var(--bg-subtle)]"
+                        >
+                          <Network className="h-3.5 w-3.5 shrink-0" />
+                          <span>Kiến trúc hệ thống</span>
+                        </Link>
+                        <Link
+                          href="/playground"
+                          className="flex items-center gap-2 rounded-lg px-2.5 py-2 text-xs font-medium text-[var(--text-primary)] hover:bg-[var(--bg-subtle)]"
+                        >
+                          <Code2 className="h-3.5 w-3.5 shrink-0" />
+                          <span>Playground AST</span>
+                        </Link>
+                      </div>
+                    </div>
+                  ) : null}
+                </div>
+
                 <Link
                   href="/login"
                   className="inline-flex h-10 shrink-0 items-center gap-1.5 rounded-lg border border-[var(--border-hairline)] bg-[var(--bg-surface)] px-3 text-sm font-medium whitespace-nowrap text-[var(--text-primary)] transition-colors hover:bg-[var(--bg-subtle)]"
@@ -248,7 +370,7 @@ export function AppNavbar() {
             </div>
 
             <nav className="flex-1 space-y-1 overflow-y-auto px-3 py-4" aria-label="Điều hướng di động">
-              {NAV_ITEMS.map((item) => {
+              {PRIMARY_NAV_ITEMS.map((item) => {
                 const Icon = item.icon;
                 const active = isRouteActive(pathname, item.href);
                 return (
@@ -267,33 +389,63 @@ export function AppNavbar() {
                 );
               })}
 
-              {canAuthor ? (
-                <Link
-                  href="/studio"
-                  className={`flex min-h-11 items-center gap-3 rounded-lg px-3.5 py-2.5 text-sm font-medium transition-colors ${
-                    isRouteActive(pathname, "/studio")
-                      ? "bg-[var(--accent-soft)] text-[var(--accent-primary)]"
-                      : "text-[var(--text-secondary)] hover:bg-[var(--bg-subtle)] hover:text-[var(--text-primary)]"
-                  }`}
-                >
-                  <PenSquare className="h-4 w-4 shrink-0" />
-                  <span>Studio Tác Giả</span>
-                </Link>
-              ) : null}
+              <div className="my-2 border-t border-[var(--border-hairline)] pt-2">
+                <p className="px-3.5 pb-1 text-[11px] font-semibold uppercase tracking-wider text-[var(--text-muted)]">
+                  Công cụ &amp; Quản trị
+                </p>
 
-              {isHost ? (
                 <Link
-                  href="/admin"
+                  href="/architecture"
                   className={`flex min-h-11 items-center gap-3 rounded-lg px-3.5 py-2.5 text-sm font-medium transition-colors ${
-                    isRouteActive(pathname, "/admin")
+                    isRouteActive(pathname, "/architecture")
                       ? "bg-[var(--accent-soft)] text-[var(--accent-primary)]"
                       : "text-[var(--text-secondary)] hover:bg-[var(--bg-subtle)] hover:text-[var(--text-primary)]"
                   }`}
                 >
-                  <ShieldCheck className="h-4 w-4 shrink-0" />
-                  <span>Trung Tâm Quản Trị</span>
+                  <Network className="h-4 w-4 shrink-0" />
+                  <span>Kiến trúc hệ thống</span>
                 </Link>
-              ) : null}
+
+                <Link
+                  href="/playground"
+                  className={`flex min-h-11 items-center gap-3 rounded-lg px-3.5 py-2.5 text-sm font-medium transition-colors ${
+                    isRouteActive(pathname, "/playground")
+                      ? "bg-[var(--accent-soft)] text-[var(--accent-primary)]"
+                      : "text-[var(--text-secondary)] hover:bg-[var(--bg-subtle)] hover:text-[var(--text-primary)]"
+                  }`}
+                >
+                  <Code2 className="h-4 w-4 shrink-0" />
+                  <span>Playground AST</span>
+                </Link>
+
+                {canAuthor ? (
+                  <Link
+                    href="/studio"
+                    className={`flex min-h-11 items-center gap-3 rounded-lg px-3.5 py-2.5 text-sm font-medium transition-colors ${
+                      isRouteActive(pathname, "/studio")
+                        ? "bg-[var(--accent-soft)] text-[var(--accent-primary)]"
+                        : "text-[var(--text-secondary)] hover:bg-[var(--bg-subtle)] hover:text-[var(--text-primary)]"
+                    }`}
+                  >
+                    <PenSquare className="h-4 w-4 shrink-0" />
+                    <span>Studio Tác Giả</span>
+                  </Link>
+                ) : null}
+
+                {isHost ? (
+                  <Link
+                    href="/admin"
+                    className={`flex min-h-11 items-center gap-3 rounded-lg px-3.5 py-2.5 text-sm font-medium transition-colors ${
+                      isRouteActive(pathname, "/admin")
+                        ? "bg-[var(--accent-soft)] text-[var(--accent-primary)]"
+                        : "text-[var(--text-secondary)] hover:bg-[var(--bg-subtle)] hover:text-[var(--text-primary)]"
+                    }`}
+                  >
+                    <ShieldCheck className="h-4 w-4 shrink-0" />
+                    <span>Trung Tâm Quản Trị</span>
+                  </Link>
+                ) : null}
+              </div>
 
               <div className="my-3 border-t border-[var(--border-hairline)] pt-3">
                 <ThemeToggle compact={false} className="w-full justify-start" />

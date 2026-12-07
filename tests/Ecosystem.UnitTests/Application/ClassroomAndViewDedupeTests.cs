@@ -24,7 +24,7 @@ public class ClassroomAndViewDedupeTests
     }
 
     [Fact]
-    public async Task JoinSessionAsync_EnforcesPasscode_AndRejectsExpiredRoom()
+    public async Task JoinSessionAsync_CreatesPendingRequest_HostApproves_AndRejectsExpiredRoom()
     {
         var mockUow = new Mock<IUnitOfWork>();
         var mockSessionRepo = new Mock<IClassroomSessionRepository>();
@@ -40,34 +40,45 @@ public class ClassroomAndViewDedupeTests
             Id = Guid.NewGuid(),
             HostId = hostId,
             RoomCode = "ROOM99",
-            RoomPasscode = "PASS99",
+            RoomPasscode = null,
             Status = SessionStatus.Active,
             ExpiresAtUtc = DateTime.UtcNow.AddMinutes(30),
             LastActivityAtUtc = DateTime.UtcNow
         };
 
+        SessionParticipant? savedParticipant = null;
         mockSessionRepo.Setup(r => r.GetByRoomCodeAsync("ROOM99", false, It.IsAny<CancellationToken>()))
             .ReturnsAsync(session);
         mockSessionRepo.Setup(r => r.GetParticipantAsync(session.Id, learnerId, It.IsAny<CancellationToken>()))
-            .ReturnsAsync((SessionParticipant?)null);
+            .ReturnsAsync(() => savedParticipant);
+        mockSessionRepo.Setup(r => r.AddParticipantAsync(It.IsAny<SessionParticipant>(), It.IsAny<CancellationToken>()))
+            .Callback<SessionParticipant, CancellationToken>((p, _) => savedParticipant = p)
+            .Returns(Task.CompletedTask);
         mockUserRepo.Setup(r => r.GetByIdAsync(learnerId, It.IsAny<CancellationToken>()))
             .ReturnsAsync(new User { Id = learnerId, Username = "learner1", Role = UserRole.Audience });
 
         var service = new ClassroomSessionService(mockUow.Object);
 
-        // Wrong passcode -> UnauthorizedAccessException
-        await Assert.ThrowsAsync<UnauthorizedAccessException>(() =>
-            service.JoinSessionAsync("ROOM99", learnerId, UserRole.Audience, "WRONG"));
+        // 1. New learner joins without passcode -> Pending host approval
+        var pending = await service.JoinSessionAsync("ROOM99", learnerId, UserRole.Audience);
+        Assert.NotNull(pending);
+        Assert.Equal(learnerId, pending.UserId);
+        Assert.Equal(ParticipantAdmissionStatus.Pending, pending.AdmissionStatus);
+        Assert.False(pending.CanInteract);
 
-        // Correct passcode -> Succeeds
-        var joined = await service.JoinSessionAsync("ROOM99", learnerId, UserRole.Audience, "PASS99");
-        Assert.NotNull(joined);
-        Assert.Equal(learnerId, joined.UserId);
+        // 2. Host approves learner -> Approved
+        var approved = await service.RespondAdmissionAsync(
+            "ROOM99",
+            hostId,
+            isHostRole: false,
+            new RespondAdmissionDto { UserId = learnerId, Approve = true });
+        Assert.NotNull(approved);
+        Assert.Equal(ParticipantAdmissionStatus.Approved, approved.AdmissionStatus);
 
-        // Expired room -> InvalidOperationException and auto-closed
+        // 3. Expired room -> InvalidOperationException and auto-closed
         session.ExpiresAtUtc = DateTime.UtcNow.AddMinutes(-1);
         await Assert.ThrowsAsync<InvalidOperationException>(() =>
-            service.JoinSessionAsync("ROOM99", learnerId, UserRole.Audience, "PASS99"));
+            service.JoinSessionAsync("ROOM99", learnerId, UserRole.Audience));
         Assert.Equal(SessionStatus.Completed, session.Status);
     }
 

@@ -155,26 +155,57 @@ public class SessionsAndSchemaV2IntegrationTests : IClassFixture<SessionsAndSche
         });
         Assert.Equal(HttpStatusCode.Created, audCreate.StatusCode);
 
-        // 3. Host creates session linked to seeded Article 1 with explicit passcode
+        // 3. Host creates session linked to multiple seeded articles (no passcode, host approval)
+        var article1Id = Guid.Parse("11111111-aaaa-c111-a001-111111111111");
+        var article2Id = Guid.Parse("55555555-aaaa-c111-a005-555555555555");
         var uniqueRoom = $"RM{Guid.NewGuid().ToString("N")[..5].ToUpperInvariant()}";
         var createResp = await SendJsonAsync(HttpMethod.Post, "/api/v1/sessions", hostToken, new ClassroomSessionCreateDto
         {
-            ArticleId = Guid.Parse("11111111-aaaa-c111-a001-111111111111"),
+            ArticleIds = new List<Guid> { article1Id },
             RoomCode = uniqueRoom,
-            RoomPasscode = "TEST88",
             Title = "Phase 16 Spotlight Test Room",
             StartImmediately = true
         });
         Assert.Equal(HttpStatusCode.Created, createResp.StatusCode);
+        using var createdRoomDoc = JsonDocument.Parse(await createResp.Content.ReadAsStringAsync());
+        Assert.False(createdRoomDoc.RootElement.GetProperty("data").GetProperty("hasPassword").GetBoolean());
+        Assert.True(createdRoomDoc.RootElement.GetProperty("data").GetProperty("requiresHostApproval").GetBoolean());
+        Assert.Equal(1, createdRoomDoc.RootElement.GetProperty("data").GetProperty("articles").GetArrayLength());
 
-        // 4. Audience joins session with valid passcode -> CanInteract = false
-        var joinResp = await SendJsonAsync(HttpMethod.Post, $"/api/v1/sessions/{uniqueRoom}/join", audienceToken, new JoinClassroomRequestDto
-        {
-            Passcode = "TEST88"
-        });
+        // 4. Audience requests entry -> AdmissionStatus = Pending, CanInteract = false
+        var joinResp = await SendJsonAsync(HttpMethod.Post, $"/api/v1/sessions/{uniqueRoom}/join", audienceToken, new JoinClassroomRequestDto());
         Assert.Equal(HttpStatusCode.OK, joinResp.StatusCode);
         using var joinDoc = JsonDocument.Parse(await joinResp.Content.ReadAsStringAsync());
         Assert.False(joinDoc.RootElement.GetProperty("data").GetProperty("canInteract").GetBoolean());
+        Assert.Equal("Pending", joinDoc.RootElement.GetProperty("data").GetProperty("admissionStatusName").GetString());
+
+        // 4b. Host approves Audience -> AdmissionStatus = Approved
+        var approveResp = await SendJsonAsync(HttpMethod.Post, $"/api/v1/sessions/{uniqueRoom}/participants/admission", hostToken, new RespondAdmissionDto
+        {
+            UserId = AudienceUserId,
+            Approve = true
+        });
+        Assert.Equal(HttpStatusCode.OK, approveResp.StatusCode);
+        using var approveDoc = JsonDocument.Parse(await approveResp.Content.ReadAsStringAsync());
+        Assert.Equal("Approved", approveDoc.RootElement.GetProperty("data").GetProperty("admissionStatusName").GetString());
+
+        // 4c. Add a second article live into classroom & switch active article -> 200 OK
+        var addArticleResp = await SendJsonAsync(HttpMethod.Post, $"/api/v1/sessions/{uniqueRoom}/articles", hostToken, new AddClassroomArticleDto
+        {
+            ArticleId = article2Id,
+            MakeActive = false
+        });
+        Assert.Equal(HttpStatusCode.OK, addArticleResp.StatusCode);
+        using var addArticleDoc = JsonDocument.Parse(await addArticleResp.Content.ReadAsStringAsync());
+        Assert.Equal(2, addArticleDoc.RootElement.GetProperty("data").GetProperty("articles").GetArrayLength());
+
+        var switchArticleResp = await SendJsonAsync(HttpMethod.Put, $"/api/v1/sessions/{uniqueRoom}/articles/active", hostToken, new SetActiveClassroomArticleDto
+        {
+            ArticleId = article2Id
+        });
+        Assert.Equal(HttpStatusCode.OK, switchArticleResp.StatusCode);
+        using var switchDoc = JsonDocument.Parse(await switchArticleResp.Content.ReadAsStringAsync());
+        Assert.Equal(article2Id, switchDoc.RootElement.GetProperty("data").GetProperty("articleId").GetGuid());
 
         // 5. Another Presenter (not session Host) cannot toggle Spotlight -> 403 Forbidden
         var nonHostSpotlight = await SendJsonAsync(HttpMethod.Put, $"/api/v1/sessions/{uniqueRoom}/spotlight", presenterToken, new SpotlightUpdateDto

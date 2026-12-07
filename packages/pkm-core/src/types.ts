@@ -1,5 +1,12 @@
 export type VaultNoteSource = "local" | "portal" | "filesystem";
 
+export interface VaultFolderRecord {
+  id: string;
+  name: string;
+  createdAtUtc: string;
+  updatedAtUtc: string;
+}
+
 export interface VaultNoteRecord {
   id: string;
   slug: string;
@@ -11,6 +18,7 @@ export interface VaultNoteRecord {
   sourceArticleId?: string | null;
   categoryPath?: string | null;
   filePath?: string | null;
+  folderId?: string | null;
   createdAtUtc: string;
   updatedAtUtc: string;
 }

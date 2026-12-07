@@ -14,6 +14,11 @@ public class ClassroomSession : BaseEntity, IAggregateRoot
     public Guid? ArticleId { get; set; }
     public Article? Article { get; set; }
 
+    /// <summary>
+    /// Danh sách JSON các ArticleId được gắn sẵn / thêm trực tiếp vào phòng học để chuyển bài nhanh.
+    /// </summary>
+    public string ArticleIdsJson { get; set; } = "[]";
+
     public string RoomCode { get; set; } = string.Empty;
     public string? RoomPasscode { get; set; }
     public string Title { get; set; } = string.Empty;

@@ -292,48 +292,49 @@ const SPECIFIC_STEP_DETAILS: Record<string, Partial<StepCodeDetail>> = {
   // UC-12: Classroom Host Lifecycle
   "uc_classroom_host_lifecycle:1": {
     primaryFile: "src/Ecosystem.WebAPI/Controllers/SessionsController.cs",
-    methodSignature: "[Authorize] SessionsController.Create(CreateClassroomSessionDto)",
-    patternTag: "Authenticated Host"
+    methodSignature: "[Authorize] SessionsController.Create(ClassroomSessionCreateDto { ArticleIds, ArticleUrls })",
+    patternTag: "Multi-Article Room"
   },
   "uc_classroom_host_lifecycle:2": {
     primaryFile: "src/Ecosystem.Application/Services/ClassroomSessionService.cs",
-    methodSignature: "ClassroomSessionService.CreateAsync(hostId, dto, ct)",
-    patternTag: "RoomCode + Passcode"
+    methodSignature: "ClassroomSessionService.CreateAsync(hostId, dto, ct) → AdmissionStatus = Approved",
+    patternTag: "Host Admission Model"
   },
   "uc_classroom_host_lifecycle:3": {
-    primaryFile: "src/Ecosystem.Application/Services/ArticleService.cs",
-    methodSignature: "ArticleService.GetBySlugAsync(extractedSlug) → gắn ArticleId",
-    patternTag: "Article URL Binding"
+    primaryFile: "src/Ecosystem.Application/Services/ClassroomSessionService.cs",
+    secondaryFile: "src/Ecosystem.WebAPI/Controllers/SessionsController.cs",
+    methodSignature: "AddArticleAsync(roomCode, dto) | SetActiveArticleAsync(roomCode, articleId)",
+    patternTag: "Live URL Playlist"
   },
   "uc_classroom_host_lifecycle:4": {
     primaryFile: "src/Ecosystem.Infrastructure/Repositories/ClassroomSessionRepository.cs",
-    methodSignature: "IUnitOfWork.ClassroomSessions.AddAsync(session) → SaveChangesAsync()",
-    patternTag: "Session Persistence"
+    methodSignature: "IUnitOfWork.ClassroomSessions.AddAsync(session { ArticleIdsJson }) → SaveChangesAsync()",
+    patternTag: "Playlist Persistence"
   },
   "uc_classroom_host_lifecycle:5": {
     primaryFile: "src/Ecosystem.WebAPI/Hubs/ClassroomHub.cs",
     secondaryFile: "src/Ecosystem.WebAPI/Controllers/SessionsController.cs",
-    methodSignature: "ClassroomHub.SetSpotlightMode() / BroadcastSlideChange() | SessionsController.EndSession()",
-    patternTag: "SignalR Broadcast"
+    methodSignature: "RespondJoinApproval() / BroadcastActiveArticleChanged() / SetSpotlightMode() | EndSession()",
+    patternTag: "SignalR Realtime Sync"
   },
 
   // UC-13: Classroom Student Join
   "uc_classroom_student_join:1": {
     primaryFile: "src/Ecosystem.WebAPI/Controllers/SessionsController.cs",
-    methodSignature: "SessionsController.Join(roomCode, JoinClassroomSessionDto)",
-    patternTag: "REST Passcode Gate"
+    methodSignature: "SessionsController.Join(roomCode) → không cần mật khẩu phòng",
+    patternTag: "Passwordless Entry"
   },
   "uc_classroom_student_join:2": {
     primaryFile: "src/Ecosystem.Application/Services/ClassroomSessionService.cs",
     secondaryFile: "src/Ecosystem.Domain/Entities/SessionParticipant.cs",
-    methodSignature: "ClassroomSessionService.JoinSessionAsync() → new SessionParticipant { CanInteract = false }",
-    patternTag: "Passcode & Expiry Check"
+    methodSignature: "JoinSessionAsync() → new SessionParticipant { AdmissionStatus = Pending, CanInteract = false }",
+    patternTag: "Waiting Room Gate"
   },
   "uc_classroom_student_join:3": {
-    primaryFile: "src/Ecosystem.WebAPI/Extensions/ServiceCollectionExtensions.cs",
-    secondaryFile: "src/Ecosystem.WebAPI/Hubs/ClassroomHub.cs",
-    methodSignature: "JwtBearerEvents.OnMessageReceived (?access_token) → ClassroomHub.JoinClassroom()",
-    patternTag: "SignalR MessagePack"
+    primaryFile: "src/Ecosystem.WebAPI/Hubs/ClassroomHub.cs",
+    secondaryFile: "src/Ecosystem.WebAPI/Controllers/SessionsController.cs",
+    methodSignature: "RequestJoinApproval(roomCode) → POST /participants/admission → JoinApprovalUpdated",
+    patternTag: "Host Approval SignalR"
   },
   "uc_classroom_student_join:4": {
     primaryFile: "src/Ecosystem.WebAPI/Hubs/ClassroomHub.cs",

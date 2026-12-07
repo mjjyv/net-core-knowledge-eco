@@ -32,6 +32,15 @@ export enum UserRole {
 export type UserRoleName = "Audience" | "Presenter" | "Host";
 
 /**
+ * Enum trạng thái xét duyệt vào phòng học của thành viên (khớp với Ecosystem.Domain.Enums.ParticipantAdmissionStatus).
+ */
+export enum ParticipantAdmissionStatus {
+  Pending = 0,
+  Approved = 1,
+  Rejected = 2
+}
+
+/**
  * Enum trạng thái hàng đợi nạp nội dung YouTube (khớp với Ecosystem.Application.DTOs.IngestionTaskState).
  */
 export enum IngestionTaskState {

@@ -36,11 +36,14 @@ import type {
   YouTubeIngestionTaskStatusDto
 } from "./ingestion";
 import type {
+  AddClassroomArticleDto,
   ClassroomSessionCreateDto,
   ClassroomSessionDetailResponseDto,
   ClassroomSessionResponseDto,
   GrantInteractionDto,
+  RespondAdmissionDto,
   SessionParticipantResponseDto,
+  SetActiveClassroomArticleDto,
   SpotlightUpdateDto
 } from "./sessions";
 import type {
@@ -376,9 +379,37 @@ export class EcosystemApiClient {
       ),
 
     grantInteraction: (roomCode: string, dto: GrantInteractionDto, options?: RequestOptions) =>
-      this.request<ClassroomSessionDetailResponseDto>(
+      this.request<SessionParticipantResponseDto>(
         "POST",
         `/api/v1/sessions/${encodeURIComponent(roomCode)}/participants/interaction`,
+        dto,
+        options
+      ),
+
+    respondAdmission: (roomCode: string, dto: RespondAdmissionDto, options?: RequestOptions) =>
+      this.request<SessionParticipantResponseDto>(
+        "POST",
+        `/api/v1/sessions/${encodeURIComponent(roomCode)}/participants/admission`,
+        dto,
+        options
+      ),
+
+    addArticle: (roomCode: string, dto: AddClassroomArticleDto, options?: RequestOptions) =>
+      this.request<ClassroomSessionDetailResponseDto>(
+        "POST",
+        `/api/v1/sessions/${encodeURIComponent(roomCode)}/articles`,
+        dto,
+        options
+      ),
+
+    setActiveArticle: (
+      roomCode: string,
+      dto: SetActiveClassroomArticleDto,
+      options?: RequestOptions
+    ) =>
+      this.request<ClassroomSessionDetailResponseDto>(
+        "PUT",
+        `/api/v1/sessions/${encodeURIComponent(roomCode)}/articles/active`,
         dto,
         options
       ),

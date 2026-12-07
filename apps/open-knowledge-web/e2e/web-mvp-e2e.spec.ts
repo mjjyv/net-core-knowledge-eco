@@ -67,7 +67,8 @@ test.describe("The Ecosystem Web-Only MVP E2E & Security Suite (Phase 23)", () =
     await page.getByRole("button", { name: /Xoay vòng Refresh Token/i }).click();
     await expect(page.getByText(/Đã xoay vòng Refresh Token thành công/i)).toBeVisible();
 
-    await page.getByRole("button", { name: "Đăng xuất" }).click();
+    await page.getByTestId("nav-account-trigger").hover();
+    await page.getByTestId("nav-account-dropdown").getByRole("button", { name: "Đăng xuất" }).click();
     await expect(page).toHaveURL(/\/$/);
   });
 
@@ -195,6 +196,7 @@ test.describe("The Ecosystem Web-Only MVP E2E & Security Suite (Phase 23)", () =
     // 1. Create guest-only note on /workspace
     await page.goto("/workspace");
     await expect(page.getByText("Kho khách (trình duyệt)")).toBeVisible();
+    await expect(page.getByText("Kiến trúc Local-First").first()).toBeVisible();
     await page.getByRole("button", { name: "Ghi chú mới" }).click();
     await page.getByPlaceholder("Tiêu đề ghi chú...").fill("Guest Isolated Note");
     await page.waitForTimeout(500);
@@ -293,13 +295,19 @@ test.describe("The Ecosystem Web-Only MVP E2E & Security Suite (Phase 23)", () =
     await expect(page.getByTestId("admin-access-denied")).toBeVisible();
 
     // 2. Logout and login as Host (admin_demo)
-    await page.getByRole("button", { name: "Đăng xuất" }).first().click();
+    await page.getByTestId("nav-account-trigger").hover();
+    await page.getByTestId("nav-account-dropdown").getByRole("button", { name: "Đăng xuất" }).click();
     await page.goto("/login");
     await page.fill("#username", "admin_demo");
     await page.fill("#password", "Admin@123456");
     await page.getByRole("button", { name: "Đăng nhập" }).click();
     await expect(page).toHaveURL(/\/account/);
 
+    // Secondary links (Kiến trúc, Playground, Studio, Quản trị) live inside Account hover menu
+    await page.getByTestId("nav-account-trigger").hover();
+    await expect(page.getByTestId("nav-architecture-link")).toBeVisible();
+    await expect(page.getByTestId("nav-playground-link")).toBeVisible();
+    await expect(page.getByTestId("nav-studio-link")).toBeVisible();
     await expect(page.getByTestId("nav-admin-link")).toBeVisible();
     await page.getByTestId("nav-admin-link").click();
     await expect(page).toHaveURL(/\/admin/);
@@ -350,7 +358,7 @@ test.describe("The Ecosystem Web-Only MVP E2E & Security Suite (Phase 23)", () =
     });
     expect(previewUlStyle).not.toBe("none");
 
-    // 3. Regular user (user_demo) can create a classroom with passcode & article URL
+    // 3. Regular user (user_demo) creates a passwordless multi-article classroom, adds URL live & switches tabs
     await page.goto("/login");
     await page.fill("#username", "user_demo");
     await page.fill("#password", "User@123456");
@@ -361,15 +369,96 @@ test.describe("The Ecosystem Web-Only MVP E2E & Security Suite (Phase 23)", () =
     const createForm = page.getByTestId("create-classroom-form");
     await expect(createForm).toBeVisible();
     const uniqueRoom = `USR${Date.now().toString().slice(-4)}`;
-    await createForm.locator("input").nth(0).fill("Lớp tự học của thành viên");
-    await createForm.locator("input").nth(1).fill(uniqueRoom);
-    await createForm.locator("input").nth(2).fill("SECRET26");
-    await createForm.locator("input").nth(3).fill("/articles/kien-truc-signalr-hub-cho-lop-hoc-tuong-tac");
+    await createForm.getByPlaceholder(/Thảo luận Kiến trúc SignalR/i).fill("Lớp tự học nhiều bài viết");
+    await createForm.getByPlaceholder(/Tự sinh nếu trống/i).fill(uniqueRoom);
+    // Pick first article from catalog + paste a URL
+    await createForm.getByTestId("classroom-article-picker-item").first().click();
+    await createForm.getByPlaceholder(/Hoặc dán URL/i).fill("/articles/kien-truc-signalr-hub-cho-lop-hoc-tuong-tac");
     await createForm.getByRole("button", { name: /Mở phòng/ }).click();
 
     await expect(page).toHaveURL(new RegExp(`/classroom/${uniqueRoom}`));
-    await expect(page.getByTestId("room-passcode-badge")).toContainText("SECRET26");
+    await expect(page.getByTestId("room-approval-badge")).toContainText("Chủ phòng duyệt");
     await expect(page.getByTestId("active-learners-count")).toContainText("đang học");
+    await expect(page.getByTestId("classroom-article-tab").first()).toBeVisible();
+
+    // Add another article via live URL bar inside classroom and click to switch
+    await page.getByTestId("classroom-add-article-input").fill("/articles/huong-dan-thiet-ke-solution-chuan-clean-architecture-trong-net-8");
+    await page.getByTestId("classroom-add-article-submit").click();
+    await expect(page.getByTestId("classroom-article-deck")).toContainText(/Đã thêm/i, { timeout: 10_000 });
+    const tabs = page.getByTestId("classroom-article-tab");
+    expect(await tabs.count()).toBeGreaterThanOrEqual(2);
+    await tabs.last().click();
+  });
+
+  test("12. Articles domain hover navbar, Workspace folder CRUD & Classroom Host Join-Approval", async ({
+    page,
+    browser
+  }) => {
+    // 1. /articles domain hover navbar: main domains only, hover reveals child branches
+    await page.setViewportSize({ width: 1280, height: 800 });
+    await page.goto("/articles");
+    const domainNav = page.getByTestId("articles-domain-navbar");
+    await expect(domainNav).toBeVisible();
+    const firstDomain = domainNav.locator('[data-testid^="domain-pill-"]').first();
+    await firstDomain.hover();
+    await expect(page.getByTestId("domain-hover-panel")).toBeVisible();
+
+    // 2. Workspace folder create -> rename -> delete (keeping notes intact)
+    await page.goto("/workspace");
+    await page.getByTestId("workspace-create-folder-btn").click();
+    await page.getByTestId("workspace-folder-input").fill("Thư mục Học .NET");
+    await page.getByTestId("workspace-folder-submit").click();
+    await expect(page.getByTestId("workspace-folder-item").filter({ hasText: "Thư mục Học .NET" })).toBeVisible();
+
+    const folderRow = page.getByTestId("workspace-folder-item").filter({ hasText: "Thư mục Học .NET" });
+    await folderRow.hover();
+    await folderRow.getByTestId("workspace-folder-rename-btn").click();
+    await page.getByTestId("workspace-folder-rename-input").fill("Kiến trúc Hệ thống");
+    await page.getByTestId("workspace-folder-rename-save").click();
+    await expect(page.getByTestId("workspace-folder-item").filter({ hasText: "Kiến trúc Hệ thống" })).toBeVisible();
+
+    const renamedRow = page.getByTestId("workspace-folder-item").filter({ hasText: "Kiến trúc Hệ thống" });
+    await renamedRow.hover();
+    await renamedRow.getByTestId("workspace-folder-delete-btn").click();
+    await expect(page.getByTestId("workspace-folder-item").filter({ hasText: "Kiến trúc Hệ thống" })).toHaveCount(0);
+
+    // 3. Two-browser-context Host Approval flow: presenter opens room -> user_demo waits -> presenter approves -> user_demo enters
+    await page.goto("/login");
+    await page.fill("#username", "presenter_demo");
+    await page.fill("#password", "Presenter@123456");
+    await page.getByRole("button", { name: "Đăng nhập" }).click();
+    await expect(page).toHaveURL(/\/account/);
+
+    const approveRoom = `APR${Date.now().toString().slice(-4)}`;
+    await page.goto("/classroom");
+    const createForm = page.getByTestId("create-classroom-form");
+    await createForm.getByPlaceholder(/Thảo luận Kiến trúc SignalR/i).fill("Phòng kiểm thử duyệt vào lớp");
+    await createForm.getByPlaceholder(/Tự sinh nếu trống/i).fill(approveRoom);
+    await createForm.getByRole("button", { name: /Mở phòng/ }).click();
+    await expect(page).toHaveURL(new RegExp(`/classroom/${approveRoom}`));
+    await expect(page.getByText("SignalR MessagePack Online")).toBeVisible({ timeout: 15_000 });
+
+    const studentCtx = await browser.newContext();
+    const studentPage = await studentCtx.newPage();
+    try {
+      await studentPage.goto("/login");
+      await studentPage.fill("#username", "user_demo");
+      await studentPage.fill("#password", "User@123456");
+      await studentPage.getByRole("button", { name: "Đăng nhập" }).click();
+      await expect(studentPage).toHaveURL(/\/account/);
+
+      await studentPage.goto(`/classroom/${approveRoom}`);
+      await expect(studentPage.getByTestId("classroom-waiting-room")).toBeVisible({ timeout: 10_000 });
+
+      // Host sees pending request in real time and clicks Approve
+      await expect(page.getByTestId("classroom-pending-admissions")).toBeVisible({ timeout: 10_000 });
+      await page.getByTestId("approve-admission-btn").first().click();
+
+      // Student automatically transitions out of waiting room into live classroom
+      await expect(studentPage.getByText("SignalR MessagePack Online")).toBeVisible({ timeout: 15_000 });
+    } finally {
+      await studentCtx.close();
+    }
   });
 
   test("10. Interactive Architecture Explorer (/architecture) matrix, Focus+Context & Playback", async ({ page }) => {

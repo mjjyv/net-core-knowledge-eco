@@ -16,11 +16,21 @@ public class ClassroomSessionCreateDto
     [StringLength(500, ErrorMessage = "URL bài viết không được vượt quá 500 ký tự.")]
     public string? ArticleUrl { get; set; }
 
+    /// <summary>
+    /// Danh sách nhiều ID bài viết được chọn sẵn cho buổi học để chuyển bài nhanh.
+    /// </summary>
+    public List<Guid>? ArticleIds { get; set; }
+
+    /// <summary>
+    /// Danh sách nhiều URL hoặc slug bài viết gắn kèm khi tạo phòng học.
+    /// </summary>
+    public List<string>? ArticleUrls { get; set; }
+
     [StringLength(50, MinimumLength = 3, ErrorMessage = "Mã phòng học phải từ 3 đến 50 ký tự.")]
     public string? RoomCode { get; set; }
 
     /// <summary>
-    /// Mật khẩu vào phòng học (tùy chọn; để trống hệ thống sẽ tự sinh 6 ký tự).
+    /// Trường tương thích cũ (đã thay bằng cơ chế chủ phòng xác nhận vào phòng).
     /// </summary>
     [StringLength(50, ErrorMessage = "Mật khẩu phòng không được vượt quá 50 ký tự.")]
     public string? RoomPasscode { get; set; }
@@ -73,6 +83,54 @@ public class GrantInteractionDto
 }
 
 /// <summary>
+/// DTO chủ phòng duyệt hoặc từ chối yêu cầu vào phòng học của thành viên.
+/// </summary>
+public class RespondAdmissionDto
+{
+    [Required]
+    public Guid UserId { get; set; }
+
+    public bool Approve { get; set; } = true;
+}
+
+/// <summary>
+/// DTO thêm một bài viết mới vào danh sách học của phòng đang mở (qua ID hoặc URL/slug).
+/// </summary>
+public class AddClassroomArticleDto
+{
+    public Guid? ArticleId { get; set; }
+
+    [StringLength(500, ErrorMessage = "URL bài viết không được vượt quá 500 ký tự.")]
+    public string? ArticleUrl { get; set; }
+
+    /// <summary>
+    /// Nếu true (và người gọi là chủ phòng/Admin), tự động chuyển bài viết vừa thêm làm bài đang trình chiếu.
+    /// </summary>
+    public bool MakeActive { get; set; } = false;
+}
+
+/// <summary>
+/// DTO chuyển bài viết đang trình chiếu trong phòng học.
+/// </summary>
+public class SetActiveClassroomArticleDto
+{
+    [Required]
+    public Guid ArticleId { get; set; }
+}
+
+/// <summary>
+/// Tóm tắt một bài viết trong danh sách bài giảng của phòng học.
+/// </summary>
+public class ClassroomArticleItemDto
+{
+    public Guid Id { get; set; }
+    public string Title { get; set; } = string.Empty;
+    public string Slug { get; set; } = string.Empty;
+    public string Summary { get; set; } = string.Empty;
+    public int ReadingTimeMinutes { get; set; }
+}
+
+/// <summary>
 /// Thông tin thành viên tham gia một phiên lớp học trong CSDL.
 /// </summary>
 public class SessionParticipantResponseDto
@@ -82,6 +140,8 @@ public class SessionParticipantResponseDto
     public string FullName { get; set; } = string.Empty;
     public UserRole Role { get; set; }
     public string RoleName => Role.ToString();
+    public ParticipantAdmissionStatus AdmissionStatus { get; set; } = ParticipantAdmissionStatus.Approved;
+    public string AdmissionStatusName => AdmissionStatus.ToString();
     public bool CanInteract { get; set; }
     public DateTime? PermissionExpiresAtUtc { get; set; }
     public DateTime JoinedAtUtc { get; set; }
@@ -96,8 +156,10 @@ public class ClassroomSessionResponseDto
     public Guid HostId { get; set; }
     public string HostName { get; set; } = string.Empty;
     public Guid? ArticleId { get; set; }
+    public int ArticleCount { get; set; }
     public string RoomCode { get; set; } = string.Empty;
     public bool HasPassword { get; set; }
+    public bool RequiresHostApproval { get; set; } = true;
     public string? RoomPasscode { get; set; }
     public string Title { get; set; } = string.Empty;
     public SessionStatus Status { get; set; }
@@ -109,14 +171,16 @@ public class ClassroomSessionResponseDto
     public DateTime? ExpiresAtUtc { get; set; }
     public DateTime? EndedAt { get; set; }
     public int ParticipantCount { get; set; }
+    public int PendingParticipantCount { get; set; }
     public int ActiveParticipantCount { get; set; }
     public DateTime CreatedAt { get; set; }
 }
 
 /// <summary>
-/// DTO chi tiết phiên lớp học kèm danh sách thành viên tham gia.
+/// DTO chi tiết phiên lớp học kèm danh sách thành viên tham gia và danh sách bài viết của lớp.
 /// </summary>
 public class ClassroomSessionDetailResponseDto : ClassroomSessionResponseDto
 {
     public List<SessionParticipantResponseDto> Participants { get; set; } = new();
+    public List<ClassroomArticleItemDto> Articles { get; set; } = new();
 }

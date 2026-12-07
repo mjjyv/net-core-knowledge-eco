@@ -14,6 +14,7 @@ import {
   searchVaultNotes,
   writeNoteToDirectory,
   type FsDirectoryHandle,
+  type VaultFolderRecord,
   type VaultNoteRecord,
   type VaultStats,
   type WikiLinkEdgeRecord
@@ -21,11 +22,14 @@ import {
 import { RichContentRenderer } from "@ecosystem/rich-content";
 import {
   ArrowLeftRight,
+  Check,
   Database,
   Download,
   ExternalLink,
   FilePlus2,
+  Folder,
   FolderOpen,
+  FolderPlus,
   HardDrive,
   Link2,
   Maximize2,
@@ -34,12 +38,14 @@ import {
   PanelLeftOpen,
   PanelRightClose,
   PanelRightOpen,
+  Pencil,
   Save,
   Search,
   Send,
   SlidersHorizontal,
   Trash2,
-  UserCheck
+  UserCheck,
+  X
 } from "lucide-react";
 import Link from "next/link";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
@@ -60,6 +66,12 @@ export default function WebPkmWorkspacePage() {
   const vault = useMemo(() => getPkmVaultForUser(user?.id), [user?.id]);
 
   const [notes, setNotes] = useState<VaultNoteRecord[]>([]);
+  const [folders, setFolders] = useState<VaultFolderRecord[]>([]);
+  const [selectedFolderFilter, setSelectedFolderFilter] = useState<string>("all");
+  const [creatingFolder, setCreatingFolder] = useState(false);
+  const [newFolderName, setNewFolderName] = useState("");
+  const [editingFolderId, setEditingFolderId] = useState<string | null>(null);
+  const [editingFolderName, setEditingFolderName] = useState("");
   const [activeNoteId, setActiveNoteId] = useState<string | null>(null);
   const [searchQuery, setSearchQuery] = useState("");
   const [viewMode, setViewMode] = useState<WorkspaceViewMode>("editor");
@@ -191,7 +203,8 @@ export default function WebPkmWorkspacePage() {
         if (!user?.id) {
           await vault.migrateLegacyLocalStorage();
         }
-        let list = await vault.listNotes();
+        const [initialList, folderList] = await Promise.all([vault.listNotes(), vault.listFolders()]);
+        let list = initialList;
 
         if (list.length === 0) {
           await vault.saveNote({
@@ -219,6 +232,8 @@ export default function WebPkmWorkspacePage() {
 
         if (!active) return;
         setNotes(list);
+        setFolders(folderList);
+        setSelectedFolderFilter("all");
 
         const requestedId =
           typeof window !== "undefined"
@@ -251,9 +266,28 @@ export default function WebPkmWorkspacePage() {
     [notes, activeNoteId]
   );
 
+  const filteredNotesByFolder = useMemo(() => {
+    if (selectedFolderFilter === "all") return notes;
+    if (selectedFolderFilter === "unfiled") return notes.filter((n) => !n.folderId);
+    return notes.filter((n) => n.folderId === selectedFolderFilter);
+  }, [notes, selectedFolderFilter]);
+
   const searchResults = useMemo(
-    () => searchVaultNotes(notes, searchQuery),
-    [notes, searchQuery]
+    () => searchVaultNotes(filteredNotesByFolder, searchQuery),
+    [filteredNotesByFolder, searchQuery]
+  );
+
+  const folderNameMap = useMemo(() => {
+    const map = new Map<string, string>();
+    for (const f of folders) {
+      map.set(f.id, f.name);
+    }
+    return map;
+  }, [folders]);
+
+  const unfiledNoteCount = useMemo(
+    () => notes.filter((n) => !n.folderId).length,
+    [notes]
   );
 
   const noteKeyMap = useMemo(() => {
@@ -324,17 +358,93 @@ export default function WebPkmWorkspacePage() {
     await flushPendingSave();
     const id = crypto.randomUUID();
     const title = customTitle?.trim() || "Ghi chú mới";
+    const targetFolderId =
+      selectedFolderFilter !== "all" && selectedFolderFilter !== "unfiled"
+        ? selectedFolderFilter
+        : null;
     const saved = await vault.saveNote({
       id,
       title,
       markdownContent: `# ${title}\n\nBắt đầu ghi chú hoặc bài viết tại đây...`,
       tags: ["local"],
-      sourceType: "local"
+      sourceType: "local",
+      folderId: targetFolderId
     });
     setNotes((prev) => [saved, ...prev]);
     setActiveNoteId(saved.id);
     setPublishedSlug(null);
     await refreshGraphAndStats(saved);
+  }
+
+  async function handleCreateFolder(e?: React.FormEvent) {
+    e?.preventDefault();
+    const trimmed = newFolderName.trim();
+    if (!trimmed) return;
+    try {
+      const created = await vault.createFolder(trimmed);
+      setFolders((prev) =>
+        [...prev, created].sort((a, b) => a.name.localeCompare(b.name, "vi", { sensitivity: "base" }))
+      );
+      setNewFolderName("");
+      setCreatingFolder(false);
+      setSelectedFolderFilter(created.id);
+      setStatusMessage(`Đã tạo thư mục "${created.name}".`);
+    } catch (err) {
+      setErrorMessage(err instanceof Error ? err.message : "Không thể tạo thư mục.");
+    }
+  }
+
+  async function handleRenameFolder(folderId: string) {
+    const trimmed = editingFolderName.trim();
+    if (!trimmed) {
+      setEditingFolderId(null);
+      return;
+    }
+    try {
+      const updated = await vault.renameFolder(folderId, trimmed);
+      if (updated) {
+        setFolders((prev) =>
+          prev
+            .map((f) => (f.id === folderId ? updated : f))
+            .sort((a, b) => a.name.localeCompare(b.name, "vi", { sensitivity: "base" }))
+        );
+        setStatusMessage(`Đã đổi tên thư mục thành "${updated.name}".`);
+      }
+      setEditingFolderId(null);
+      setEditingFolderName("");
+    } catch (err) {
+      setErrorMessage(err instanceof Error ? err.message : "Không thể đổi tên thư mục.");
+    }
+  }
+
+  async function handleDeleteFolder(folder: VaultFolderRecord) {
+    await flushPendingSave();
+    await vault.deleteFolder(folder.id);
+    setFolders((prev) => prev.filter((f) => f.id !== folder.id));
+    setNotes((prev) =>
+      prev.map((n) => (n.folderId === folder.id ? { ...n, folderId: null } : n))
+    );
+    if (selectedFolderFilter === folder.id) {
+      setSelectedFolderFilter("all");
+    }
+    if (editingFolderId === folder.id) {
+      setEditingFolderId(null);
+      setEditingFolderName("");
+    }
+    setStatusMessage(`Đã xóa thư mục "${folder.name}" (các ghi chú bên trong được giữ lại ở gốc).`);
+  }
+
+  async function handleMoveNoteToFolder(noteId: string, folderId: string | null) {
+    await flushPendingSave();
+    const updated = await vault.moveNoteToFolder(noteId, folderId);
+    if (!updated) return;
+    setNotes((prev) =>
+      prev
+        .map((n) => (n.id === updated.id ? updated : n))
+        .sort((a, b) => b.updatedAtUtc.localeCompare(a.updatedAtUtc))
+    );
+    const label = folderId ? folderNameMap.get(folderId) ?? "Thư mục" : "Chưa phân loại";
+    setStatusMessage(`Đã chuyển ghi chú vào "${label}".`);
   }
 
   async function handleDeleteNote(noteId: string) {
@@ -566,6 +676,183 @@ export default function WebPkmWorkspacePage() {
                     />
                   </div>
 
+                  {/* Workspace Folders Panel */}
+                  <div className="rounded-lg border border-[var(--border-hairline)] bg-[var(--bg-canvas)] p-2.5" data-testid="workspace-folders-panel">
+                    <div className="mb-2 flex items-center justify-between gap-2">
+                      <span className="flex items-center gap-1.5 text-[11px] font-semibold uppercase tracking-wider text-[var(--text-muted)]">
+                        <Folder className="h-3.5 w-3.5 text-[var(--accent-primary)]" />
+                        Thư mục ({folders.length})
+                      </span>
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setCreatingFolder((prev) => !prev);
+                          setNewFolderName("");
+                        }}
+                        data-testid="workspace-create-folder-btn"
+                        className="inline-flex items-center gap-1 rounded-md border border-[var(--border-hairline)] bg-[var(--bg-surface)] px-2 py-0.5 text-[11px] font-medium text-[var(--accent-primary)] hover:bg-[var(--accent-soft)]"
+                        title="Tạo thư mục mới"
+                      >
+                        <FolderPlus className="h-3 w-3" />
+                        Tạo
+                      </button>
+                    </div>
+
+                    {creatingFolder ? (
+                      <form onSubmit={(e) => void handleCreateFolder(e)} className="mb-2 flex items-center gap-1">
+                        <input
+                          type="text"
+                          value={newFolderName}
+                          onChange={(e) => setNewFolderName(e.target.value)}
+                          placeholder="Tên thư mục..."
+                          autoFocus
+                          data-testid="workspace-folder-input"
+                          className="h-7 min-w-0 flex-1 rounded-md border border-[var(--accent-primary)] bg-[var(--bg-surface)] px-2 text-xs text-[var(--text-primary)] focus:outline-none"
+                        />
+                        <button
+                          type="submit"
+                          data-testid="workspace-folder-submit"
+                          className="inline-flex h-7 w-7 shrink-0 items-center justify-center rounded-md bg-[var(--accent-primary)] text-[var(--accent-on-primary)] hover:bg-[var(--accent-primary-hover)]"
+                          title="Lưu thư mục"
+                        >
+                          <Check className="h-3.5 w-3.5" />
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => {
+                            setCreatingFolder(false);
+                            setNewFolderName("");
+                          }}
+                          className="inline-flex h-7 w-7 shrink-0 items-center justify-center rounded-md border border-[var(--border-hairline)] text-[var(--text-muted)] hover:bg-[var(--bg-subtle)]"
+                          title="Hủy"
+                        >
+                          <X className="h-3.5 w-3.5" />
+                        </button>
+                      </form>
+                    ) : null}
+
+                    <div className="space-y-0.5 text-xs">
+                      <button
+                        type="button"
+                        onClick={() => setSelectedFolderFilter("all")}
+                        className={`flex w-full items-center justify-between rounded-md px-2 py-1.5 text-left transition-colors ${
+                          selectedFolderFilter === "all"
+                            ? "bg-[var(--accent-soft)] font-semibold text-[var(--accent-primary)]"
+                            : "text-[var(--text-secondary)] hover:bg-[var(--bg-subtle)] hover:text-[var(--text-primary)]"
+                        }`}
+                      >
+                        <span>Tất cả ghi chú</span>
+                        <span className="font-mono text-[10px] opacity-80">{notes.length}</span>
+                      </button>
+
+                      <button
+                        type="button"
+                        onClick={() => setSelectedFolderFilter("unfiled")}
+                        className={`flex w-full items-center justify-between rounded-md px-2 py-1.5 text-left transition-colors ${
+                          selectedFolderFilter === "unfiled"
+                            ? "bg-[var(--accent-soft)] font-semibold text-[var(--accent-primary)]"
+                            : "text-[var(--text-secondary)] hover:bg-[var(--bg-subtle)] hover:text-[var(--text-primary)]"
+                        }`}
+                      >
+                        <span>Chưa phân loại</span>
+                        <span className="font-mono text-[10px] opacity-80">{unfiledNoteCount}</span>
+                      </button>
+
+                      {folders.map((folder) => {
+                        const isSelected = selectedFolderFilter === folder.id;
+                        const isEditing = editingFolderId === folder.id;
+                        const count = notes.filter((n) => n.folderId === folder.id).length;
+
+                        if (isEditing) {
+                          return (
+                            <form
+                              key={folder.id}
+                              onSubmit={(e) => {
+                                e.preventDefault();
+                                void handleRenameFolder(folder.id);
+                              }}
+                              className="flex items-center gap-1 py-0.5"
+                            >
+                              <input
+                                type="text"
+                                value={editingFolderName}
+                                onChange={(e) => setEditingFolderName(e.target.value)}
+                                autoFocus
+                                data-testid="workspace-folder-rename-input"
+                                className="h-7 min-w-0 flex-1 rounded-md border border-[var(--accent-primary)] bg-[var(--bg-surface)] px-2 text-xs text-[var(--text-primary)] focus:outline-none"
+                              />
+                              <button
+                                type="submit"
+                                data-testid="workspace-folder-rename-save"
+                                className="inline-flex h-7 w-7 shrink-0 items-center justify-center rounded-md bg-[var(--accent-primary)] text-[var(--accent-on-primary)]"
+                                title="Lưu tên mới"
+                              >
+                                <Check className="h-3.5 w-3.5" />
+                              </button>
+                              <button
+                                type="button"
+                                onClick={() => {
+                                  setEditingFolderId(null);
+                                  setEditingFolderName("");
+                                }}
+                                className="inline-flex h-7 w-7 shrink-0 items-center justify-center rounded-md border border-[var(--border-hairline)] text-[var(--text-muted)]"
+                                title="Hủy"
+                              >
+                                <X className="h-3.5 w-3.5" />
+                              </button>
+                            </form>
+                          );
+                        }
+
+                        return (
+                          <div
+                            key={folder.id}
+                            data-testid="workspace-folder-item"
+                            className={`group flex items-center justify-between gap-1 rounded-md px-2 py-1.5 transition-colors ${
+                              isSelected
+                                ? "bg-[var(--accent-soft)] font-semibold text-[var(--accent-primary)]"
+                                : "text-[var(--text-secondary)] hover:bg-[var(--bg-subtle)] hover:text-[var(--text-primary)]"
+                            }`}
+                          >
+                            <button
+                              type="button"
+                              onClick={() => setSelectedFolderFilter(folder.id)}
+                              className="flex min-w-0 flex-1 items-center gap-1.5 text-left"
+                            >
+                              <Folder className="h-3.5 w-3.5 shrink-0 opacity-80" />
+                              <span className="truncate">{folder.name}</span>
+                            </button>
+
+                            <div className="flex shrink-0 items-center gap-0.5">
+                              <span className="mr-1 font-mono text-[10px] opacity-75">{count}</span>
+                              <button
+                                type="button"
+                                onClick={() => {
+                                  setEditingFolderId(folder.id);
+                                  setEditingFolderName(folder.name);
+                                }}
+                                data-testid="workspace-folder-rename-btn"
+                                title="Đổi tên thư mục"
+                                className="rounded p-0.5 text-[var(--text-muted)] opacity-0 transition group-hover:opacity-100 focus:opacity-100 hover:bg-[var(--bg-surface)] hover:text-[var(--accent-primary)]"
+                              >
+                                <Pencil className="h-3 w-3" />
+                              </button>
+                              <button
+                                type="button"
+                                onClick={() => void handleDeleteFolder(folder)}
+                                data-testid="workspace-folder-delete-btn"
+                                title="Xóa thư mục"
+                                className="rounded p-0.5 text-[var(--text-muted)] opacity-0 transition group-hover:opacity-100 focus:opacity-100 hover:bg-rose-50 hover:text-rose-600 dark:hover:bg-rose-950/60 dark:hover:text-rose-400"
+                              >
+                                <Trash2 className="h-3 w-3" />
+                              </button>
+                            </div>
+                          </div>
+                        );
+                      })}
+                    </div>
+                  </div>
+
                   <div className="space-y-1">
                     {searchResults.map(({ note, snippet }) => {
                       const isActive = note.id === activeNote?.id;
@@ -709,21 +996,43 @@ export default function WebPkmWorkspacePage() {
                     </div>
                   </div>
 
-                  {/* Quick Tags Strip */}
-                  <input
-                    type="text"
-                    value={activeNote.tags.join(", ")}
-                    onChange={(e) =>
-                      handleFieldChange({
-                        tags: e.target.value
-                          .split(",")
-                          .map((t) => t.trim())
-                          .filter(Boolean)
-                      })
-                    }
-                    placeholder="Thẻ phân loại (tags): pkm, architecture..."
-                    className="h-9 w-full rounded-lg border border-[var(--border-hairline)] bg-[var(--bg-canvas)] px-3 text-xs text-[var(--text-primary)] placeholder:text-[var(--text-muted)] focus:border-[var(--accent-primary)] focus:outline-none"
-                  />
+                  {/* Quick Tags & Folder Assignment Strip */}
+                  <div className="flex flex-col gap-2 sm:flex-row sm:items-center">
+                    <input
+                      type="text"
+                      value={activeNote.tags.join(", ")}
+                      onChange={(e) =>
+                        handleFieldChange({
+                          tags: e.target.value
+                            .split(",")
+                            .map((t) => t.trim())
+                            .filter(Boolean)
+                        })
+                      }
+                      placeholder="Thẻ phân loại (tags): pkm, architecture..."
+                      className="h-9 min-w-0 flex-1 rounded-lg border border-[var(--border-hairline)] bg-[var(--bg-canvas)] px-3 text-xs text-[var(--text-primary)] placeholder:text-[var(--text-muted)] focus:border-[var(--accent-primary)] focus:outline-none"
+                    />
+
+                    <label className="inline-flex h-9 shrink-0 items-center gap-1.5 rounded-lg border border-[var(--border-hairline)] bg-[var(--bg-canvas)] px-2.5 text-xs text-[var(--text-secondary)]">
+                      <Folder className="h-3.5 w-3.5 text-[var(--accent-primary)]" />
+                      <select
+                        value={activeNote.folderId ?? ""}
+                        onChange={(e) =>
+                          void handleMoveNoteToFolder(activeNote.id, e.target.value || null)
+                        }
+                        data-testid="workspace-note-folder-select"
+                        aria-label="Thư mục của ghi chú"
+                        className="bg-transparent text-xs font-medium text-[var(--text-primary)] focus:outline-none"
+                      >
+                        <option value="">Chưa phân loại</option>
+                        {folders.map((folder) => (
+                          <option key={folder.id} value={folder.id}>
+                            {folder.name}
+                          </option>
+                        ))}
+                      </select>
+                    </label>
+                  </div>
 
                   {/* Optional Studio Publishing Metadata Bar */}
                   {showPublishMeta ? (

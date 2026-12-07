@@ -1,8 +1,10 @@
-import type { SessionStatus, UserRole } from "./enums";
+import type { ParticipantAdmissionStatus, SessionStatus, UserRole } from "./enums";
 
 export interface ClassroomSessionCreateDto {
   articleId?: string | null;
   articleUrl?: string | null;
+  articleIds?: string[] | null;
+  articleUrls?: string[] | null;
   roomCode?: string | null;
   roomPasscode?: string | null;
   title: string;
@@ -21,12 +23,37 @@ export interface GrantInteractionDto {
   durationSeconds?: number;
 }
 
+export interface RespondAdmissionDto {
+  userId: string;
+  approve: boolean;
+}
+
+export interface AddClassroomArticleDto {
+  articleId?: string | null;
+  articleUrl?: string | null;
+  makeActive?: boolean;
+}
+
+export interface SetActiveClassroomArticleDto {
+  articleId: string;
+}
+
+export interface ClassroomArticleItemDto {
+  id: string;
+  title: string;
+  slug: string;
+  summary: string;
+  readingTimeMinutes: number;
+}
+
 export interface SessionParticipantResponseDto {
   userId: string;
   username: string;
   fullName: string;
   role: UserRole;
   roleName: string;
+  admissionStatus?: ParticipantAdmissionStatus;
+  admissionStatusName?: "Pending" | "Approved" | "Rejected" | string;
   canInteract: boolean;
   permissionExpiresAtUtc?: string | null;
   joinedAtUtc: string;
@@ -37,8 +64,10 @@ export interface ClassroomSessionResponseDto {
   hostId: string;
   hostName: string;
   articleId?: string | null;
+  articleCount?: number;
   roomCode: string;
   hasPassword?: boolean;
+  requiresHostApproval?: boolean;
   roomPasscode?: string | null;
   title: string;
   status: SessionStatus;
@@ -50,10 +79,12 @@ export interface ClassroomSessionResponseDto {
   expiresAtUtc?: string | null;
   endedAt?: string | null;
   participantCount: number;
+  pendingParticipantCount?: number;
   activeParticipantCount?: number;
   createdAt: string;
 }
 
 export interface ClassroomSessionDetailResponseDto extends ClassroomSessionResponseDto {
   participants: SessionParticipantResponseDto[];
+  articles?: ClassroomArticleItemDto[];
 }

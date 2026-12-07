@@ -22,6 +22,11 @@ public class ClassroomSessionConfiguration : IEntityTypeConfiguration<ClassroomS
         builder.Property(s => s.RoomPasscode)
             .HasMaxLength(50);
 
+        builder.Property(s => s.ArticleIdsJson)
+            .IsRequired()
+            .HasDefaultValue("[]")
+            .HasMaxLength(4000);
+
         builder.HasIndex(s => s.RoomCode)
             .IsUnique()
             .HasDatabaseName("IX_ClassroomSessions_RoomCode");

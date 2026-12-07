@@ -1,4 +1,4 @@
-using System.Security.Cryptography;
+using System.Text.Json;
 using Ecosystem.Application.DTOs;
 using Ecosystem.Application.Interfaces;
 using Ecosystem.Domain.Entities;
@@ -11,7 +11,8 @@ namespace Ecosystem.Application.Services;
 
 /// <summary>
 /// Triển khai dịch vụ quản lý Phiên Lớp Học Trực Tuyến (ClassroomSessions &amp; SessionParticipants).
-/// Hỗ trợ mật khẩu phòng, thời hạn mở phòng, tự động đóng khi hết hạn/không có người học và gắn bài viết bằng URL.
+/// Hỗ trợ xác nhận vào phòng từ chủ phòng (Host Admission), danh sách nhiều bài viết (Playlist),
+/// thêm bài viết bằng URL trực tiếp trong lớp và tự động đóng phòng khi hết hạn/không có người học.
 /// </summary>
 public class ClassroomSessionService : IClassroomSessionService
 {
@@ -37,7 +38,7 @@ public class ClassroomSessionService : IClassroomSessionService
     {
         await CloseExpiredOrIdleSessionsAsync(cancellationToken);
         var sessions = await _unitOfWork.ClassroomSessions.GetSessionsAsync(activeOnly, cancellationToken);
-        return sessions.Select(s => MapToResponseDto(s, includePasscode: false)).ToList();
+        return sessions.Select(MapToResponseDto).ToList();
     }
 
     public Task<ClassroomSessionDetailResponseDto?> GetByRoomCodeAsync(
@@ -67,8 +68,7 @@ public class ClassroomSessionService : IClassroomSessionService
             return null;
         }
 
-        var canSeePasscode = isAdmin || (requesterUserId.HasValue && requesterUserId.Value == session.HostId);
-        return MapToDetailDto(session, canSeePasscode);
+        return await MapToDetailDtoAsync(session, cancellationToken);
     }
 
     public async Task<ClassroomSessionDetailResponseDto> CreateAsync(
@@ -76,33 +76,37 @@ public class ClassroomSessionService : IClassroomSessionService
         ClassroomSessionCreateDto dto,
         CancellationToken cancellationToken = default)
     {
-        var resolvedArticleId = dto.ArticleId;
+        var resolvedArticleIds = new List<Guid>();
 
-        if (!resolvedArticleId.HasValue && !string.IsNullOrWhiteSpace(dto.ArticleUrl))
+        if (dto.ArticleId.HasValue)
         {
-            var extractedSlug = ExtractSlugFromArticleInput(dto.ArticleUrl);
-            if (string.IsNullOrWhiteSpace(extractedSlug))
-            {
-                throw new KeyNotFoundException($"URL bài viết '{dto.ArticleUrl}' không hợp lệ. Vui lòng dùng đường dẫn dạng /articles/<slug>.");
-            }
-
-            var linkedArticle = await _unitOfWork.Articles.GetBySlugWithHierarchyAsync(
-                extractedSlug,
-                asNoTracking: true,
-                cancellationToken);
-            if (linkedArticle == null)
-            {
-                throw new KeyNotFoundException($"Không tìm thấy bài viết ứng với đường dẫn '{dto.ArticleUrl}'.");
-            }
-
-            resolvedArticleId = linkedArticle.Id;
+            await ResolveAndAppendArticleByIdAsync(dto.ArticleId.Value, resolvedArticleIds, cancellationToken);
         }
-        else if (resolvedArticleId.HasValue)
+
+        if (!string.IsNullOrWhiteSpace(dto.ArticleUrl))
         {
-            var articleExists = await _unitOfWork.Articles.AnyAsync(a => a.Id == resolvedArticleId.Value, cancellationToken);
-            if (!articleExists)
+            await ResolveAndAppendArticleByUrlAsync(dto.ArticleUrl, resolvedArticleIds, cancellationToken);
+        }
+
+        if (dto.ArticleIds is { Count: > 0 })
+        {
+            foreach (var id in dto.ArticleIds)
             {
-                throw new KeyNotFoundException($"Không tìm thấy bài viết với ID {resolvedArticleId.Value}.");
+                if (id != Guid.Empty)
+                {
+                    await ResolveAndAppendArticleByIdAsync(id, resolvedArticleIds, cancellationToken);
+                }
+            }
+        }
+
+        if (dto.ArticleUrls is { Count: > 0 })
+        {
+            foreach (var url in dto.ArticleUrls)
+            {
+                if (!string.IsNullOrWhiteSpace(url))
+                {
+                    await ResolveAndAppendArticleByUrlAsync(url, resolvedArticleIds, cancellationToken);
+                }
             }
         }
 
@@ -118,10 +122,6 @@ public class ClassroomSessionService : IClassroomSessionService
             throw new InvalidOperationException($"Mã phòng học '{roomCode}' đã tồn tại.");
         }
 
-        var passcode = string.IsNullOrWhiteSpace(dto.RoomPasscode)
-            ? GenerateRoomPasscode()
-            : dto.RoomPasscode.Trim();
-
         var durationMinutes = dto.DurationMinutes is >= 15 and <= 480 ? dto.DurationMinutes : 60;
         var now = DateTime.UtcNow;
 
@@ -129,9 +129,10 @@ public class ClassroomSessionService : IClassroomSessionService
         {
             Id = Guid.NewGuid(),
             HostId = host.Id,
-            ArticleId = resolvedArticleId,
+            ArticleId = resolvedArticleIds.Count > 0 ? resolvedArticleIds[0] : null,
+            ArticleIdsJson = SerializeArticleIds(resolvedArticleIds),
             RoomCode = roomCode,
-            RoomPasscode = passcode,
+            RoomPasscode = null,
             Title = dto.Title.Trim(),
             Status = dto.StartImmediately ? SessionStatus.Active : SessionStatus.Scheduled,
             IsSpotlightActive = false,
@@ -150,6 +151,7 @@ public class ClassroomSessionService : IClassroomSessionService
             SessionId = session.Id,
             UserId = host.Id,
             Role = host.Role,
+            AdmissionStatus = ParticipantAdmissionStatus.Approved,
             CanInteract = true,
             JoinedAtUtc = now,
             CreatedAt = now
@@ -157,7 +159,9 @@ public class ClassroomSessionService : IClassroomSessionService
         await _unitOfWork.ClassroomSessions.AddParticipantAsync(hostParticipant, cancellationToken);
         await _unitOfWork.SaveChangesAsync(cancellationToken);
 
-        _logger.LogInformation("Đã tạo phiên lớp học {RoomCode} (thời lượng {Duration}m) bởi User {HostId}", roomCode, durationMinutes, hostUserId);
+        _logger.LogInformation(
+            "Đã tạo phiên lớp học {RoomCode} (thời lượng {Duration}m, {ArticleCount} bài viết) bởi User {HostId}",
+            roomCode, durationMinutes, resolvedArticleIds.Count, hostUserId);
         return (await GetByRoomCodeAsync(roomCode, hostUserId, isAdmin: true, cancellationToken))!;
     }
 
@@ -259,15 +263,6 @@ public class ClassroomSessionService : IClassroomSessionService
         var isOwnerOrAdmin = session.HostId == userId || role == UserRole.Host;
         var existing = await _unitOfWork.ClassroomSessions.GetParticipantAsync(session.Id, userId, cancellationToken);
 
-        if (!isOwnerOrAdmin && existing == null && !string.IsNullOrWhiteSpace(session.RoomPasscode))
-        {
-            if (string.IsNullOrWhiteSpace(passcode) ||
-                !string.Equals(passcode.Trim(), session.RoomPasscode, StringComparison.Ordinal))
-            {
-                throw new UnauthorizedAccessException("Phòng học yêu cầu mật khẩu hoặc mật khẩu chưa chính xác.");
-            }
-        }
-
         var user = await _unitOfWork.Users.GetByIdAsync(userId, cancellationToken)
             ?? throw new KeyNotFoundException($"Không tìm thấy người dùng với ID {userId}.");
 
@@ -282,7 +277,10 @@ public class ClassroomSessionService : IClassroomSessionService
                 SessionId = session.Id,
                 UserId = userId,
                 Role = role,
-                CanInteract = isOwnerOrAdmin || role is UserRole.Host or UserRole.Presenter,
+                AdmissionStatus = isOwnerOrAdmin
+                    ? ParticipantAdmissionStatus.Approved
+                    : ParticipantAdmissionStatus.Pending,
+                CanInteract = isOwnerOrAdmin,
                 JoinedAtUtc = now,
                 CreatedAt = now
             };
@@ -294,15 +292,198 @@ public class ClassroomSessionService : IClassroomSessionService
         }
 
         existing.Role = role;
-        if (isOwnerOrAdmin || role is UserRole.Host or UserRole.Presenter)
+        if (isOwnerOrAdmin)
+        {
+            existing.AdmissionStatus = ParticipantAdmissionStatus.Approved;
+            existing.CanInteract = true;
+            existing.PermissionExpiresAtUtc = null;
+        }
+        else if (existing.AdmissionStatus == ParticipantAdmissionStatus.Rejected)
+        {
+            // Cho phép học viên gửi lại yêu cầu xin vào phòng sau khi bị từ chối
+            existing.AdmissionStatus = ParticipantAdmissionStatus.Pending;
+            existing.CanInteract = false;
+            existing.PermissionExpiresAtUtc = null;
+        }
+        else if (existing.AdmissionStatus == ParticipantAdmissionStatus.Approved && role == UserRole.Presenter)
         {
             existing.CanInteract = true;
             existing.PermissionExpiresAtUtc = null;
         }
+
         await _unitOfWork.SaveChangesAsync(cancellationToken);
 
         existing.User = user;
         return MapParticipantDto(existing);
+    }
+
+    public async Task<SessionParticipantResponseDto?> RespondAdmissionAsync(
+        string roomCode,
+        Guid actorUserId,
+        bool isHostRole,
+        RespondAdmissionDto dto,
+        CancellationToken cancellationToken = default)
+    {
+        var session = await _unitOfWork.ClassroomSessions.GetByRoomCodeAsync(
+            roomCode.Trim().ToUpperInvariant(),
+            asNoTracking: false,
+            cancellationToken);
+
+        if (session == null)
+        {
+            return null;
+        }
+
+        EnsureSessionHostOrAdmin(session, actorUserId, isHostRole);
+
+        var participant = await _unitOfWork.ClassroomSessions.GetParticipantAsync(session.Id, dto.UserId, cancellationToken);
+        if (participant == null)
+        {
+            throw new KeyNotFoundException($"Người dùng {dto.UserId} chưa gửi yêu cầu vào phòng {session.RoomCode}.");
+        }
+
+        participant.AdmissionStatus = dto.Approve
+            ? ParticipantAdmissionStatus.Approved
+            : ParticipantAdmissionStatus.Rejected;
+
+        if (!dto.Approve)
+        {
+            participant.CanInteract = false;
+            participant.PermissionExpiresAtUtc = null;
+        }
+        else if (participant.Role is UserRole.Host or UserRole.Presenter)
+        {
+            participant.CanInteract = true;
+        }
+
+        session.LastActivityAtUtc = DateTime.UtcNow;
+        await _unitOfWork.SaveChangesAsync(cancellationToken);
+
+        var user = await _unitOfWork.Users.GetByIdAsync(dto.UserId, cancellationToken);
+        if (user != null)
+        {
+            participant.User = user;
+        }
+
+        return MapParticipantDto(participant);
+    }
+
+    public async Task<ClassroomSessionDetailResponseDto?> AddArticleAsync(
+        string roomCode,
+        Guid actorUserId,
+        bool isHostRole,
+        AddClassroomArticleDto dto,
+        CancellationToken cancellationToken = default)
+    {
+        var session = await _unitOfWork.ClassroomSessions.GetByRoomCodeAsync(
+            roomCode.Trim().ToUpperInvariant(),
+            asNoTracking: false,
+            cancellationToken);
+
+        if (session == null)
+        {
+            return null;
+        }
+
+        if (session.Status is SessionStatus.Completed or SessionStatus.Cancelled)
+        {
+            throw new InvalidOperationException($"Phòng học '{session.RoomCode}' đã kết thúc.");
+        }
+
+        var isModerator = isHostRole || session.HostId == actorUserId;
+        if (!isModerator)
+        {
+            var participant = await _unitOfWork.ClassroomSessions.GetParticipantAsync(session.Id, actorUserId, cancellationToken);
+            if (participant == null || participant.AdmissionStatus != ParticipantAdmissionStatus.Approved)
+            {
+                throw new UnauthorizedAccessException("Chỉ chủ phòng hoặc thành viên đã được duyệt vào phòng mới có thể thêm bài viết.");
+            }
+        }
+
+        var currentIds = ParseArticleIds(session);
+        Guid resolvedId;
+        if (dto.ArticleId.HasValue && dto.ArticleId.Value != Guid.Empty)
+        {
+            var exists = await _unitOfWork.Articles.AnyAsync(a => a.Id == dto.ArticleId.Value, cancellationToken);
+            if (!exists)
+            {
+                throw new KeyNotFoundException($"Không tìm thấy bài viết với ID {dto.ArticleId.Value}.");
+            }
+            resolvedId = dto.ArticleId.Value;
+        }
+        else if (!string.IsNullOrWhiteSpace(dto.ArticleUrl))
+        {
+            var slug = ExtractSlugFromArticleInput(dto.ArticleUrl);
+            if (string.IsNullOrWhiteSpace(slug))
+            {
+                throw new KeyNotFoundException($"URL bài viết '{dto.ArticleUrl}' không hợp lệ. Vui lòng dùng đường dẫn dạng /articles/<slug>.");
+            }
+
+            var article = await _unitOfWork.Articles.GetBySlugWithHierarchyAsync(slug, asNoTracking: true, cancellationToken)
+                ?? throw new KeyNotFoundException($"Không tìm thấy bài viết ứng với đường dẫn '{dto.ArticleUrl}'.");
+            resolvedId = article.Id;
+        }
+        else
+        {
+            throw new ArgumentException("Vui lòng cung cấp ArticleId hoặc ArticleUrl để thêm vào phòng học.");
+        }
+
+        if (!currentIds.Contains(resolvedId))
+        {
+            currentIds.Add(resolvedId);
+            session.ArticleIdsJson = SerializeArticleIds(currentIds);
+        }
+
+        if (!session.ArticleId.HasValue || (dto.MakeActive && isModerator))
+        {
+            session.ArticleId = resolvedId;
+        }
+
+        session.LastActivityAtUtc = DateTime.UtcNow;
+        _unitOfWork.ClassroomSessions.Update(session);
+        await _unitOfWork.SaveChangesAsync(cancellationToken);
+
+        return await GetByRoomCodeAsync(session.RoomCode, actorUserId, isHostRole, cancellationToken);
+    }
+
+    public async Task<ClassroomSessionDetailResponseDto?> SetActiveArticleAsync(
+        string roomCode,
+        Guid actorUserId,
+        bool isHostRole,
+        Guid articleId,
+        CancellationToken cancellationToken = default)
+    {
+        var session = await _unitOfWork.ClassroomSessions.GetByRoomCodeAsync(
+            roomCode.Trim().ToUpperInvariant(),
+            asNoTracking: false,
+            cancellationToken);
+
+        if (session == null)
+        {
+            return null;
+        }
+
+        EnsureSessionHostOrAdmin(session, actorUserId, isHostRole);
+
+        var articleExists = await _unitOfWork.Articles.AnyAsync(a => a.Id == articleId, cancellationToken);
+        if (!articleExists)
+        {
+            throw new KeyNotFoundException($"Không tìm thấy bài viết với ID {articleId}.");
+        }
+
+        var currentIds = ParseArticleIds(session);
+        if (!currentIds.Contains(articleId))
+        {
+            currentIds.Add(articleId);
+            session.ArticleIdsJson = SerializeArticleIds(currentIds);
+        }
+
+        session.ArticleId = articleId;
+        session.LastActivityAtUtc = DateTime.UtcNow;
+        _unitOfWork.ClassroomSessions.Update(session);
+        await _unitOfWork.SaveChangesAsync(cancellationToken);
+
+        return await GetByRoomCodeAsync(session.RoomCode, actorUserId, isHostRole, cancellationToken);
     }
 
     public async Task<SessionParticipantResponseDto?> SetParticipantInteractionAsync(
@@ -386,6 +567,51 @@ public class ClassroomSessionService : IClassroomSessionService
         return closedCount;
     }
 
+    private async Task ResolveAndAppendArticleByIdAsync(
+        Guid articleId,
+        List<Guid> target,
+        CancellationToken cancellationToken)
+    {
+        if (target.Contains(articleId))
+        {
+            return;
+        }
+
+        var articleExists = await _unitOfWork.Articles.AnyAsync(a => a.Id == articleId, cancellationToken);
+        if (!articleExists)
+        {
+            throw new KeyNotFoundException($"Không tìm thấy bài viết với ID {articleId}.");
+        }
+
+        target.Add(articleId);
+    }
+
+    private async Task ResolveAndAppendArticleByUrlAsync(
+        string articleUrl,
+        List<Guid> target,
+        CancellationToken cancellationToken)
+    {
+        var extractedSlug = ExtractSlugFromArticleInput(articleUrl);
+        if (string.IsNullOrWhiteSpace(extractedSlug))
+        {
+            throw new KeyNotFoundException($"URL bài viết '{articleUrl}' không hợp lệ. Vui lòng dùng đường dẫn dạng /articles/<slug>.");
+        }
+
+        var linkedArticle = await _unitOfWork.Articles.GetBySlugWithHierarchyAsync(
+            extractedSlug,
+            asNoTracking: true,
+            cancellationToken);
+        if (linkedArticle == null)
+        {
+            throw new KeyNotFoundException($"Không tìm thấy bài viết ứng với đường dẫn '{articleUrl}'.");
+        }
+
+        if (!target.Contains(linkedArticle.Id))
+        {
+            target.Add(linkedArticle.Id);
+        }
+    }
+
     private async Task CloseTrackedSessionAsync(string roomCode, DateTime now, CancellationToken cancellationToken)
     {
         var tracked = await _unitOfWork.ClassroomSessions.GetByRoomCodeAsync(roomCode, asNoTracking: false, cancellationToken);
@@ -433,16 +659,40 @@ public class ClassroomSessionService : IClassroomSessionService
         return segments.Length > 0 ? Uri.UnescapeDataString(segments[^1]) : null;
     }
 
-    private static string GenerateRoomPasscode()
+    public static List<Guid> ParseArticleIds(ClassroomSession session)
     {
-        const string chars = "ABCDEFGHJKLMNPQRSTUVWXYZ23456789";
-        Span<char> buffer = stackalloc char[6];
-        for (var i = 0; i < buffer.Length; i++)
+        var list = new List<Guid>();
+        if (!string.IsNullOrWhiteSpace(session.ArticleIdsJson))
         {
-            buffer[i] = chars[RandomNumberGenerator.GetInt32(chars.Length)];
+            try
+            {
+                var parsed = JsonSerializer.Deserialize<List<Guid>>(session.ArticleIdsJson);
+                if (parsed != null)
+                {
+                    foreach (var id in parsed)
+                    {
+                        if (id != Guid.Empty && !list.Contains(id))
+                        {
+                            list.Add(id);
+                        }
+                    }
+                }
+            }
+            catch
+            {
+                // Bỏ qua JSON lỗi, fallback sang ArticleId
+            }
         }
-        return new string(buffer);
+
+        if (session.ArticleId.HasValue && session.ArticleId.Value != Guid.Empty && !list.Contains(session.ArticleId.Value))
+        {
+            list.Insert(0, session.ArticleId.Value);
+        }
+
+        return list;
     }
+
+    private static string SerializeArticleIds(List<Guid> ids) => JsonSerializer.Serialize(ids);
 
     private static void EnsureSessionHostOrAdmin(ClassroomSession session, Guid actorUserId, bool isHostRole)
     {
@@ -452,57 +702,99 @@ public class ClassroomSessionService : IClassroomSessionService
         }
     }
 
-    private ClassroomSessionResponseDto MapToResponseDto(ClassroomSession s, bool includePasscode) => new()
+    private ClassroomSessionResponseDto MapToResponseDto(ClassroomSession s)
     {
-        Id = s.Id,
-        HostId = s.HostId,
-        HostName = s.Host != null && !string.IsNullOrEmpty(s.Host.FullName)
-            ? s.Host.FullName
-            : (s.Host?.Username ?? string.Empty),
-        ArticleId = s.ArticleId,
-        RoomCode = s.RoomCode,
-        HasPassword = !string.IsNullOrWhiteSpace(s.RoomPasscode),
-        RoomPasscode = includePasscode ? s.RoomPasscode : null,
-        Title = s.Title,
-        Status = s.Status,
-        IsSpotlightActive = s.IsSpotlightActive,
-        ActiveBlockId = s.ActiveBlockId,
-        DurationMinutes = s.DurationMinutes,
-        StartedAt = s.StartedAt,
-        ExpiresAtUtc = s.ExpiresAtUtc,
-        EndedAt = s.EndedAt,
-        ParticipantCount = s.Participants?.Count ?? 0,
-        ActiveParticipantCount = _presenceTracker?.GetRoomParticipants(s.RoomCode).Count ?? 0,
-        CreatedAt = s.CreatedAt
-    };
+        var articleIds = ParseArticleIds(s);
+        var participants = s.Participants ?? Array.Empty<SessionParticipant>();
+        return new ClassroomSessionResponseDto
+        {
+            Id = s.Id,
+            HostId = s.HostId,
+            HostName = s.Host != null && !string.IsNullOrEmpty(s.Host.FullName)
+                ? s.Host.FullName
+                : (s.Host?.Username ?? string.Empty),
+            ArticleId = s.ArticleId ?? (articleIds.Count > 0 ? articleIds[0] : null),
+            ArticleCount = articleIds.Count,
+            RoomCode = s.RoomCode,
+            HasPassword = false,
+            RequiresHostApproval = true,
+            RoomPasscode = null,
+            Title = s.Title,
+            Status = s.Status,
+            IsSpotlightActive = s.IsSpotlightActive,
+            ActiveBlockId = s.ActiveBlockId,
+            DurationMinutes = s.DurationMinutes,
+            StartedAt = s.StartedAt,
+            ExpiresAtUtc = s.ExpiresAtUtc,
+            EndedAt = s.EndedAt,
+            ParticipantCount = participants.Count(p => p.AdmissionStatus == ParticipantAdmissionStatus.Approved),
+            PendingParticipantCount = participants.Count(p => p.AdmissionStatus == ParticipantAdmissionStatus.Pending),
+            ActiveParticipantCount = _presenceTracker?.GetRoomParticipants(s.RoomCode).Count ?? 0,
+            CreatedAt = s.CreatedAt
+        };
+    }
 
-    private ClassroomSessionDetailResponseDto MapToDetailDto(ClassroomSession s, bool includePasscode) => new()
+    private async Task<ClassroomSessionDetailResponseDto> MapToDetailDtoAsync(
+        ClassroomSession s,
+        CancellationToken cancellationToken)
     {
-        Id = s.Id,
-        HostId = s.HostId,
-        HostName = s.Host != null && !string.IsNullOrEmpty(s.Host.FullName)
-            ? s.Host.FullName
-            : (s.Host?.Username ?? string.Empty),
-        ArticleId = s.ArticleId,
-        RoomCode = s.RoomCode,
-        HasPassword = !string.IsNullOrWhiteSpace(s.RoomPasscode),
-        RoomPasscode = includePasscode ? s.RoomPasscode : null,
-        Title = s.Title,
-        Status = s.Status,
-        IsSpotlightActive = s.IsSpotlightActive,
-        ActiveBlockId = s.ActiveBlockId,
-        DurationMinutes = s.DurationMinutes,
-        StartedAt = s.StartedAt,
-        ExpiresAtUtc = s.ExpiresAtUtc,
-        EndedAt = s.EndedAt,
-        ParticipantCount = s.Participants?.Count ?? 0,
-        ActiveParticipantCount = _presenceTracker?.GetRoomParticipants(s.RoomCode).Count ?? 0,
-        CreatedAt = s.CreatedAt,
-        Participants = (s.Participants ?? Array.Empty<SessionParticipant>())
-            .OrderBy(p => p.JoinedAtUtc)
-            .Select(MapParticipantDto)
-            .ToList()
-    };
+        var articleIds = ParseArticleIds(s);
+        var articleItems = new List<ClassroomArticleItemDto>();
+
+        if (articleIds.Count > 0 && _unitOfWork.Articles != null)
+        {
+            var foundArticles = await _unitOfWork.Articles.FindAsync(a => articleIds.Contains(a.Id), cancellationToken);
+            var lookup = foundArticles.ToDictionary(a => a.Id);
+            foreach (var id in articleIds)
+            {
+                if (lookup.TryGetValue(id, out var article))
+                {
+                    articleItems.Add(new ClassroomArticleItemDto
+                    {
+                        Id = article.Id,
+                        Title = article.Title,
+                        Slug = article.Slug,
+                        Summary = article.Summary,
+                        ReadingTimeMinutes = article.ReadingTimeMinutes
+                    });
+                }
+            }
+        }
+
+        var participants = s.Participants ?? Array.Empty<SessionParticipant>();
+
+        return new ClassroomSessionDetailResponseDto
+        {
+            Id = s.Id,
+            HostId = s.HostId,
+            HostName = s.Host != null && !string.IsNullOrEmpty(s.Host.FullName)
+                ? s.Host.FullName
+                : (s.Host?.Username ?? string.Empty),
+            ArticleId = s.ArticleId ?? (articleIds.Count > 0 ? articleIds[0] : null),
+            ArticleCount = articleIds.Count,
+            RoomCode = s.RoomCode,
+            HasPassword = false,
+            RequiresHostApproval = true,
+            RoomPasscode = null,
+            Title = s.Title,
+            Status = s.Status,
+            IsSpotlightActive = s.IsSpotlightActive,
+            ActiveBlockId = s.ActiveBlockId,
+            DurationMinutes = s.DurationMinutes,
+            StartedAt = s.StartedAt,
+            ExpiresAtUtc = s.ExpiresAtUtc,
+            EndedAt = s.EndedAt,
+            ParticipantCount = participants.Count(p => p.AdmissionStatus == ParticipantAdmissionStatus.Approved),
+            PendingParticipantCount = participants.Count(p => p.AdmissionStatus == ParticipantAdmissionStatus.Pending),
+            ActiveParticipantCount = _presenceTracker?.GetRoomParticipants(s.RoomCode).Count ?? 0,
+            CreatedAt = s.CreatedAt,
+            Participants = participants
+                .OrderBy(p => p.JoinedAtUtc)
+                .Select(MapParticipantDto)
+                .ToList(),
+            Articles = articleItems
+        };
+    }
 
     private static SessionParticipantResponseDto MapParticipantDto(SessionParticipant p) => new()
     {
@@ -510,6 +802,7 @@ public class ClassroomSessionService : IClassroomSessionService
         Username = p.User?.Username ?? string.Empty,
         FullName = p.User?.FullName ?? string.Empty,
         Role = p.Role,
+        AdmissionStatus = p.AdmissionStatus,
         CanInteract = p.CanInteract,
         PermissionExpiresAtUtc = p.PermissionExpiresAtUtc,
         JoinedAtUtc = p.JoinedAtUtc

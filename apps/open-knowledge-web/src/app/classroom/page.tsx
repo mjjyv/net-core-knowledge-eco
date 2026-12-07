@@ -3,9 +3,24 @@
 import {
   EcosystemApiError,
   SessionStatus,
+  type ArticleResponseDto,
   type ClassroomSessionResponseDto
 } from "@ecosystem/contracts";
-import { ArrowRight, Clock, KeyRound, Link2, Lock, PlusCircle, Radio, ShieldAlert, Users } from "lucide-react";
+import {
+  ArrowRight,
+  BookOpen,
+  Check,
+  Clock,
+  Link2,
+  Plus,
+  PlusCircle,
+  Radio,
+  Search,
+  ShieldAlert,
+  UserCheck,
+  Users,
+  X
+} from "lucide-react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useCallback, useEffect, useState, type FormEvent } from "react";
@@ -20,6 +35,12 @@ function formatRemainingMinutes(expiresAtUtc?: string | null): string | null {
   return `Còn ${mins} phút`;
 }
 
+interface SelectedArticleChip {
+  id: string;
+  title: string;
+  slug: string;
+}
+
 export default function ClassroomLobbyPage() {
   const router = useRouter();
   const { isLoading, isAuthenticated } = useAuth();
@@ -28,8 +49,12 @@ export default function ClassroomLobbyPage() {
   const [roomInput, setRoomInput] = useState("");
   const [newTitle, setNewTitle] = useState("");
   const [newRoomCode, setNewRoomCode] = useState("");
-  const [newPasscode, setNewPasscode] = useState("");
-  const [articleUrl, setArticleUrl] = useState("");
+  const [articleUrlInput, setArticleUrlInput] = useState("");
+  const [queuedUrls, setQueuedUrls] = useState<string[]>([]);
+  const [selectedArticles, setSelectedArticles] = useState<SelectedArticleChip[]>([]);
+  const [articleSearch, setArticleSearch] = useState("");
+  const [articleCatalog, setArticleCatalog] = useState<ArticleResponseDto[]>([]);
+  const [loadingArticles, setLoadingArticles] = useState(false);
   const [durationMinutes, setDurationMinutes] = useState(60);
   const [errorMessage, setErrorMessage] = useState<string | null>(null);
   const [creating, setCreating] = useState(false);
@@ -47,11 +72,38 @@ export default function ClassroomLobbyPage() {
     }
   }, [isAuthenticated]);
 
+  const loadArticleCatalog = useCallback(async (search: string) => {
+    setLoadingArticles(true);
+    try {
+      const paged = await webApiClient.articles.getPaged({
+        searchTerm: search.trim() || undefined,
+        pageNumber: 1,
+        pageSize: 12,
+        sortBy: "createdAt",
+        isDescending: true
+      });
+      setArticleCatalog(paged.items);
+    } catch {
+      /* ignore transient search error */
+    } finally {
+      setLoadingArticles(false);
+    }
+  }, []);
+
   useEffect(() => {
     if (!isLoading && isAuthenticated) {
       void loadLobby();
     }
   }, [isLoading, isAuthenticated, loadLobby]);
+
+  useEffect(() => {
+    if (!isLoading && isAuthenticated) {
+      const timer = window.setTimeout(() => {
+        void loadArticleCatalog(articleSearch);
+      }, 220);
+      return () => window.clearTimeout(timer);
+    }
+  }, [isLoading, isAuthenticated, articleSearch, loadArticleCatalog]);
 
   function handleJoinByCode(e: FormEvent) {
     e.preventDefault();
@@ -61,17 +113,45 @@ export default function ClassroomLobbyPage() {
     }
   }
 
+  function toggleCatalogArticle(article: ArticleResponseDto) {
+    setSelectedArticles((prev) => {
+      const exists = prev.some((item) => item.id === article.id);
+      if (exists) {
+        return prev.filter((item) => item.id !== article.id);
+      }
+      return [...prev, { id: article.id, title: article.title, slug: article.slug }];
+    });
+  }
+
+  function handleAddQueuedUrl() {
+    const trimmed = articleUrlInput.trim();
+    if (!trimmed) return;
+    if (!queuedUrls.includes(trimmed)) {
+      setQueuedUrls((prev) => [...prev, trimmed]);
+    }
+    setArticleUrlInput("");
+  }
+
+  function removeQueuedUrl(url: string) {
+    setQueuedUrls((prev) => prev.filter((item) => item !== url));
+  }
+
   async function handleCreateSession(e: FormEvent) {
     e.preventDefault();
     setCreating(true);
     setErrorMessage(null);
 
+    const finalUrls = [...queuedUrls];
+    if (articleUrlInput.trim() && !finalUrls.includes(articleUrlInput.trim())) {
+      finalUrls.push(articleUrlInput.trim());
+    }
+
     try {
       const created = await webApiClient.sessions.create({
         title: newTitle.trim(),
         roomCode: newRoomCode.trim() || null,
-        roomPasscode: newPasscode.trim() || null,
-        articleUrl: articleUrl.trim() || null,
+        articleIds: selectedArticles.length > 0 ? selectedArticles.map((a) => a.id) : null,
+        articleUrls: finalUrls.length > 0 ? finalUrls : null,
         durationMinutes,
         startImmediately: true
       });
@@ -96,7 +176,7 @@ export default function ClassroomLobbyPage() {
             Phòng Học Tương Tác &amp; Cộng Tác
           </h1>
           <p className="mt-1.5 text-sm text-[var(--text-secondary)] sm:text-base">
-            Mọi thành viên đều có thể mở lớp có thời hạn kèm mã phòng &amp; mật khẩu; phòng tự đóng khi hết giờ hoặc không còn người học.
+            Mở phòng học chọn sẵn nhiều bài viết để chuyển nhanh, xét duyệt thành viên vào phòng trực tiếp bởi chủ phòng và tự động đóng khi hết giờ.
           </p>
         </div>
       </section>
@@ -139,7 +219,7 @@ export default function ClassroomLobbyPage() {
                   type="submit"
                   className="inline-flex h-11 shrink-0 items-center gap-1.5 rounded-lg bg-[var(--accent-primary)] px-4 text-sm font-semibold text-[var(--accent-on-primary)] hover:bg-[var(--accent-primary-hover)]"
                 >
-                  Vào phòng
+                  Xin vào phòng
                   <ArrowRight className="h-4 w-4" />
                 </button>
               </form>
@@ -173,13 +253,17 @@ export default function ClassroomLobbyPage() {
                               <span className="rounded-md bg-[var(--accent-soft)] px-2 py-0.5 font-mono text-xs font-bold text-[var(--accent-primary)]">
                                 {s.roomCode}
                               </span>
-                              {s.hasPassword ? (
-                                <span
-                                  title="Phòng có mật khẩu"
-                                  className="inline-flex items-center gap-1 rounded-md border border-[var(--border-hairline)] px-1.5 py-0.5 text-[10px] font-medium text-[var(--text-muted)]"
-                                >
-                                  <Lock className="h-3 w-3" />
-                                  Mật khẩu
+                              <span
+                                title="Chủ phòng xác nhận duyệt vào phòng"
+                                className="inline-flex items-center gap-1 rounded-md border border-[var(--border-hairline)] px-1.5 py-0.5 text-[10px] font-medium text-[var(--text-muted)]"
+                              >
+                                <UserCheck className="h-3 w-3 text-[var(--accent-primary)]" />
+                                Chủ phòng duyệt
+                              </span>
+                              {(s.articleCount ?? 0) > 0 ? (
+                                <span className="inline-flex items-center gap-1 rounded-md bg-[var(--bg-subtle)] px-1.5 py-0.5 text-[10px] font-medium text-[var(--text-secondary)]">
+                                  <BookOpen className="h-3 w-3" />
+                                  {s.articleCount} bài
                                 </span>
                               ) : null}
                               <span className="text-sm font-semibold text-[var(--text-primary)]">
@@ -217,10 +301,16 @@ export default function ClassroomLobbyPage() {
                 data-testid="create-classroom-form"
                 className="space-y-4 rounded-xl border border-[var(--border-hairline)] bg-[var(--bg-surface)] p-6"
               >
-                <h2 className="flex items-center gap-2 font-serif text-lg font-bold text-[var(--text-primary)]">
-                  <PlusCircle className="h-4 w-4 text-[var(--accent-primary)]" />
-                  Mở phòng học trực tuyến mới
-                </h2>
+                <div className="flex items-start justify-between gap-2">
+                  <h2 className="flex items-center gap-2 font-serif text-lg font-bold text-[var(--text-primary)]">
+                    <PlusCircle className="h-4 w-4 text-[var(--accent-primary)]" />
+                    Mở phòng học trực tuyến mới
+                  </h2>
+                  <span className="inline-flex items-center gap-1 rounded-full bg-[var(--accent-soft)] px-2 py-0.5 text-[10px] font-semibold text-[var(--accent-primary)]">
+                    <UserCheck className="h-3 w-3" />
+                    Duyệt vào phòng
+                  </span>
+                </div>
 
                 <div>
                   <label className="mb-1.5 block text-xs font-semibold text-[var(--text-primary)]">
@@ -253,49 +343,156 @@ export default function ClassroomLobbyPage() {
 
                   <div>
                     <label className="mb-1.5 flex items-center gap-1 text-xs font-semibold text-[var(--text-primary)]">
-                      <KeyRound className="h-3.5 w-3.5 text-[var(--accent-primary)]" />
-                      Mật khẩu phòng
+                      <Clock className="h-3.5 w-3.5 text-[var(--accent-primary)]" />
+                      Thời hạn mở phòng
                     </label>
-                    <input
-                      type="text"
-                      value={newPasscode}
-                      onChange={(e) => setNewPasscode(e.target.value)}
-                      placeholder="Tự sinh 6 ký tự nếu trống"
-                      className="h-10 w-full rounded-lg border border-[var(--border-hairline)] bg-[var(--bg-canvas)] px-3 font-mono text-xs text-[var(--text-primary)] placeholder:text-[var(--text-muted)] focus:border-[var(--accent-primary)] focus:outline-none"
-                    />
+                    <select
+                      value={durationMinutes}
+                      onChange={(e) => setDurationMinutes(Number(e.target.value))}
+                      className="h-10 w-full rounded-lg border border-[var(--border-hairline)] bg-[var(--bg-canvas)] px-3 text-xs font-medium text-[var(--text-primary)] focus:border-[var(--accent-primary)] focus:outline-none"
+                    >
+                      <option value={30}>30 phút</option>
+                      <option value={60}>60 phút (mặc định)</option>
+                      <option value={90}>90 phút</option>
+                      <option value={120}>120 phút (2 giờ)</option>
+                      <option value={180}>180 phút (3 giờ)</option>
+                    </select>
                   </div>
                 </div>
 
-                <div>
-                  <label className="mb-1.5 flex items-center gap-1 text-xs font-semibold text-[var(--text-primary)]">
-                    <Link2 className="h-3.5 w-3.5 text-[var(--accent-primary)]" />
-                    URL bài viết gắn kèm (tùy chọn)
-                  </label>
-                  <input
-                    type="text"
-                    value={articleUrl}
-                    onChange={(e) => setArticleUrl(e.target.value)}
-                    placeholder="http://.../articles/kien-truc-signalr-... hoặc /articles/slug"
-                    className="h-10 w-full rounded-lg border border-[var(--border-hairline)] bg-[var(--bg-canvas)] px-3 text-xs text-[var(--text-primary)] placeholder:text-[var(--text-muted)] focus:border-[var(--accent-primary)] focus:outline-none"
-                  />
-                </div>
+                {/* Multi-Article Picker */}
+                <div className="space-y-2.5 rounded-xl border border-[var(--border-hairline)] bg-[var(--bg-canvas)] p-3.5">
+                  <div className="flex items-center justify-between gap-2">
+                    <label className="flex items-center gap-1.5 text-xs font-semibold text-[var(--text-primary)]">
+                      <BookOpen className="h-3.5 w-3.5 text-[var(--accent-primary)]" />
+                      Chọn nhiều bài viết vào lớp ({selectedArticles.length + queuedUrls.length})
+                    </label>
+                  </div>
 
-                <div>
-                  <label className="mb-1.5 flex items-center gap-1 text-xs font-semibold text-[var(--text-primary)]">
-                    <Clock className="h-3.5 w-3.5 text-[var(--accent-primary)]" />
-                    Thời hạn mở phòng
-                  </label>
-                  <select
-                    value={durationMinutes}
-                    onChange={(e) => setDurationMinutes(Number(e.target.value))}
-                    className="h-10 w-full rounded-lg border border-[var(--border-hairline)] bg-[var(--bg-canvas)] px-3 text-xs font-medium text-[var(--text-primary)] focus:border-[var(--accent-primary)] focus:outline-none"
-                  >
-                    <option value={30}>30 phút (tự đóng khi hết giờ / trống 15p)</option>
-                    <option value={60}>60 phút (mặc định)</option>
-                    <option value={90}>90 phút</option>
-                    <option value={120}>120 phút (2 giờ)</option>
-                    <option value={180}>180 phút (3 giờ)</option>
-                  </select>
+                  {/* Selected chips */}
+                  {selectedArticles.length > 0 || queuedUrls.length > 0 ? (
+                    <div className="flex flex-wrap gap-1.5" data-testid="selected-classroom-articles">
+                      {selectedArticles.map((art, idx) => (
+                        <span
+                          key={art.id}
+                          className="inline-flex max-w-full items-center gap-1 rounded-full bg-[var(--accent-soft)] px-2.5 py-1 text-[11px] font-medium text-[var(--accent-primary)]"
+                        >
+                          <span className="font-mono text-[10px] opacity-75">{idx + 1}.</span>
+                          <span className="max-w-[180px] truncate">{art.title}</span>
+                          <button
+                            type="button"
+                            onClick={() =>
+                              setSelectedArticles((prev) => prev.filter((item) => item.id !== art.id))
+                            }
+                            className="rounded-full p-0.5 hover:bg-[var(--bg-surface)]"
+                            title="Bỏ chọn"
+                          >
+                            <X className="h-3 w-3" />
+                          </button>
+                        </span>
+                      ))}
+                      {queuedUrls.map((url, idx) => (
+                        <span
+                          key={url}
+                          className="inline-flex max-w-full items-center gap-1 rounded-full border border-[var(--border-hairline)] bg-[var(--bg-surface)] px-2.5 py-1 text-[11px] font-medium text-[var(--text-primary)]"
+                        >
+                          <span className="font-mono text-[10px] text-[var(--text-muted)]">
+                            {selectedArticles.length + idx + 1}.
+                          </span>
+                          <span className="max-w-[170px] truncate font-mono">{url}</span>
+                          <button
+                            type="button"
+                            onClick={() => removeQueuedUrl(url)}
+                            className="rounded-full p-0.5 hover:bg-[var(--bg-subtle)]"
+                            title="Xóa URL"
+                          >
+                            <X className="h-3 w-3" />
+                          </button>
+                        </span>
+                      ))}
+                    </div>
+                  ) : null}
+
+                  {/* Search articles catalog to pick multiple */}
+                  <div className="relative">
+                    <Search className="pointer-events-none absolute top-1/2 left-2.5 h-3.5 w-3.5 -translate-y-1/2 text-[var(--text-muted)]" />
+                    <input
+                      type="search"
+                      value={articleSearch}
+                      onChange={(e) => setArticleSearch(e.target.value)}
+                      placeholder="Tìm bài viết trong thư viện để tích chọn..."
+                      data-testid="classroom-article-picker-search"
+                      className="h-9 w-full rounded-lg border border-[var(--border-hairline)] bg-[var(--bg-surface)] pr-3 pl-8 text-xs text-[var(--text-primary)] placeholder:text-[var(--text-muted)] focus:border-[var(--accent-primary)] focus:outline-none"
+                    />
+                  </div>
+
+                  <div className="max-h-40 space-y-1 overflow-y-auto pr-1" data-testid="classroom-article-picker-list">
+                    {loadingArticles && articleCatalog.length === 0 ? (
+                      <p className="py-2 text-center text-[11px] text-[var(--text-muted)]">
+                        Đang tải bài viết...
+                      </p>
+                    ) : articleCatalog.length === 0 ? (
+                      <p className="py-2 text-center text-[11px] text-[var(--text-muted)]">
+                        Không tìm thấy bài viết phù hợp.
+                      </p>
+                    ) : (
+                      articleCatalog.map((art) => {
+                        const checked = selectedArticles.some((item) => item.id === art.id);
+                        return (
+                          <button
+                            key={art.id}
+                            type="button"
+                            onClick={() => toggleCatalogArticle(art)}
+                            data-testid="classroom-article-picker-item"
+                            className={`flex w-full items-center justify-between gap-2 rounded-lg border px-2.5 py-1.5 text-left text-xs transition-colors ${
+                              checked
+                                ? "border-[var(--accent-primary)] bg-[var(--accent-soft)] font-semibold text-[var(--accent-primary)]"
+                                : "border-transparent bg-[var(--bg-surface)] text-[var(--text-primary)] hover:border-[var(--border-hairline)]"
+                            }`}
+                          >
+                            <span className="line-clamp-1 flex-1">{art.title}</span>
+                            <span
+                              className={`flex h-4 w-4 shrink-0 items-center justify-center rounded border ${
+                                checked
+                                  ? "border-[var(--accent-primary)] bg-[var(--accent-primary)] text-[var(--accent-on-primary)]"
+                                  : "border-[var(--border-hairline)]"
+                              }`}
+                            >
+                              {checked ? <Check className="h-3 w-3" /> : null}
+                            </span>
+                          </button>
+                        );
+                      })
+                    )}
+                  </div>
+
+                  {/* Or paste URL/slug */}
+                  <div className="flex items-center gap-1.5 pt-1">
+                    <div className="relative flex-1">
+                      <Link2 className="pointer-events-none absolute top-1/2 left-2.5 h-3.5 w-3.5 -translate-y-1/2 text-[var(--text-muted)]" />
+                      <input
+                        type="text"
+                        value={articleUrlInput}
+                        onChange={(e) => setArticleUrlInput(e.target.value)}
+                        onKeyDown={(e) => {
+                          if (e.key === "Enter") {
+                            e.preventDefault();
+                            handleAddQueuedUrl();
+                          }
+                        }}
+                        placeholder="Hoặc dán URL /articles/slug..."
+                        className="h-9 w-full rounded-lg border border-[var(--border-hairline)] bg-[var(--bg-surface)] pr-2.5 pl-8 text-xs text-[var(--text-primary)] placeholder:text-[var(--text-muted)] focus:border-[var(--accent-primary)] focus:outline-none"
+                      />
+                    </div>
+                    <button
+                      type="button"
+                      onClick={handleAddQueuedUrl}
+                      className="inline-flex h-9 shrink-0 items-center gap-1 rounded-lg border border-[var(--border-hairline)] bg-[var(--bg-surface)] px-2.5 text-xs font-semibold text-[var(--accent-primary)] hover:bg-[var(--accent-soft)]"
+                    >
+                      <Plus className="h-3.5 w-3.5" />
+                      Thêm URL
+                    </button>
+                  </div>
                 </div>
 
                 <button

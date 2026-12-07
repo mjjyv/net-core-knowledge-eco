@@ -15,6 +15,7 @@ public class SessionParticipant : BaseEntity
     public User User { get; set; } = null!;
 
     public UserRole Role { get; set; } = UserRole.Audience;
+    public ParticipantAdmissionStatus AdmissionStatus { get; set; } = ParticipantAdmissionStatus.Approved;
     public bool CanInteract { get; set; } = false;
     public DateTime? PermissionExpiresAtUtc { get; set; }
     public DateTime JoinedAtUtc { get; set; } = DateTime.UtcNow;

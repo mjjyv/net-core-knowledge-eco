@@ -275,6 +275,13 @@ namespace Ecosystem.Infrastructure.Migrations
                     b.Property<Guid?>("ArticleId")
                         .HasColumnType("TEXT");
 
+                    b.Property<string>("ArticleIdsJson")
+                        .IsRequired()
+                        .ValueGeneratedOnAdd()
+                        .HasMaxLength(4000)
+                        .HasColumnType("TEXT")
+                        .HasDefaultValue("[]");
+
                     b.Property<DateTime>("CreatedAt")
                         .HasColumnType("TEXT");
 
@@ -392,6 +399,11 @@ namespace Ecosystem.Infrastructure.Migrations
                     b.Property<Guid>("Id")
                         .ValueGeneratedOnAdd()
                         .HasColumnType("TEXT");
+
+                    b.Property<int>("AdmissionStatus")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("INTEGER")
+                        .HasDefaultValue(1);
 
                     b.Property<bool>("CanInteract")
                         .ValueGeneratedOnAdd()

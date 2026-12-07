@@ -3,6 +3,7 @@ import { ArrowLeft, ArrowRight, BookOpenText, Clock, Eye, FileText, GitBranch, S
 import type { Metadata } from "next";
 import Link from "next/link";
 import { ArticleLikeButton } from "@/components/articles/ArticleLikeButton";
+import { ArticlesTaxonomyNav } from "@/components/articles/ArticlesTaxonomyNav";
 import {
   formatRoleLabel,
   formatVietnameseDate,
@@ -23,6 +24,7 @@ interface ArticlesPageProps {
   searchParams: Promise<{
     q?: string;
     categoryId?: string;
+    aspectId?: string;
     topicId?: string;
     authorId?: string;
     page?: string;
@@ -32,6 +34,7 @@ interface ArticlesPageProps {
 function buildArticlesHref(params: {
   q?: string;
   categoryId?: string;
+  aspectId?: string;
   topicId?: string;
   authorId?: string;
   page?: number;
@@ -39,6 +42,7 @@ function buildArticlesHref(params: {
   const sp = new URLSearchParams();
   if (params.q) sp.set("q", params.q);
   if (params.categoryId) sp.set("categoryId", params.categoryId);
+  if (params.aspectId) sp.set("aspectId", params.aspectId);
   if (params.topicId) sp.set("topicId", params.topicId);
   if (params.authorId) sp.set("authorId", params.authorId);
   if (params.page && params.page > 1) sp.set("page", String(params.page));
@@ -50,6 +54,7 @@ export default async function ArticlesPage({ searchParams }: ArticlesPageProps) 
   const sp = await searchParams;
   const searchTerm = sp.q?.trim() || undefined;
   const categoryId = sp.categoryId?.trim() || undefined;
+  const aspectId = sp.aspectId?.trim() || undefined;
   const topicId = sp.topicId?.trim() || undefined;
   const authorId = sp.authorId?.trim() || undefined;
   const pageNumber = Math.max(1, Number.parseInt(sp.page ?? "1", 10) || 1);
@@ -68,6 +73,7 @@ export default async function ArticlesPage({ searchParams }: ArticlesPageProps) 
       {
         searchTerm,
         categoryId,
+        aspectId,
         topicId,
         authorId,
         pageNumber,
@@ -104,7 +110,9 @@ export default async function ArticlesPage({ searchParams }: ArticlesPageProps) 
       }))
     )
   );
+  const allAspects = topics.flatMap((t) => t.aspects);
   const activeTopic = topicId ? topics.find((t) => t.id === topicId) : undefined;
+  const activeAspect = aspectId ? allAspects.find((a) => a.id === aspectId) : undefined;
   const activeCategory = categoryId
     ? allCategories.find((c) => c.id === categoryId)
     : undefined;
@@ -131,6 +139,7 @@ export default async function ArticlesPage({ searchParams }: ArticlesPageProps) 
 
             <form method="GET" action="/articles" className="flex w-full max-w-md items-center gap-2">
               {categoryId ? <input type="hidden" name="categoryId" value={categoryId} /> : null}
+              {aspectId ? <input type="hidden" name="aspectId" value={aspectId} /> : null}
               {topicId ? <input type="hidden" name="topicId" value={topicId} /> : null}
               {authorId ? <input type="hidden" name="authorId" value={authorId} /> : null}
               <div className="relative flex-1">
@@ -152,49 +161,31 @@ export default async function ArticlesPage({ searchParams }: ArticlesPageProps) 
             </form>
           </div>
 
-          {/* Substack-style Category Pill Strip */}
-          {allCategories.length > 0 ? (
-            <div className="mt-6 flex items-center gap-2 overflow-x-auto pb-1 [scrollbar-width:none] [&::-webkit-scrollbar]:hidden">
-              <Link
-                href={buildArticlesHref({ q: searchTerm })}
-                className={`inline-flex shrink-0 items-center rounded-full px-3.5 py-1.5 text-xs font-semibold transition-colors ${
-                  !categoryId && !topicId && !authorId
-                    ? "bg-[var(--text-primary)] text-[var(--bg-surface)]"
-                    : "border border-[var(--border-hairline)] bg-[var(--bg-canvas)] text-[var(--text-secondary)] hover:border-[var(--border-strong)] hover:text-[var(--text-primary)]"
-                }`}
-              >
-                Tất cả
-              </Link>
-              {allCategories.map((cat) => {
-                const isSelected = categoryId === cat.id;
-                return (
-                  <Link
-                    key={cat.id}
-                    href={buildArticlesHref({ q: searchTerm, categoryId: cat.id })}
-                    className={`inline-flex shrink-0 items-center gap-1.5 rounded-full px-3.5 py-1.5 text-xs font-medium whitespace-nowrap transition-colors ${
-                      isSelected
-                        ? "bg-[var(--accent-primary)] font-semibold text-[var(--accent-on-primary)]"
-                        : "border border-[var(--border-hairline)] bg-[var(--bg-canvas)] text-[var(--text-secondary)] hover:border-[var(--border-strong)] hover:text-[var(--text-primary)]"
-                    }`}
-                  >
-                    <span>{cat.title}</span>
-                    <span className="font-mono text-[11px] opacity-75">{cat.articleCount}</span>
-                  </Link>
-                );
-              })}
-            </div>
-          ) : null}
+          {/* Domain Chính + Hover Nhánh Con (Aspects → Categories) */}
+          <ArticlesTaxonomyNav
+            topics={topics}
+            searchTerm={searchTerm}
+            activeTopicId={topicId}
+            activeAspectId={aspectId}
+            activeCategoryId={categoryId}
+            hasAuthorFilter={Boolean(authorId)}
+          />
         </div>
       </section>
 
       {/* Main Content Split: Medium Feed + Context Rail */}
       <section className="mx-auto max-w-7xl px-4 py-8 sm:px-6 lg:px-8">
-        {(searchTerm || activeTopic || activeCategory || authorId) ? (
+        {(searchTerm || activeTopic || activeAspect || activeCategory || authorId) ? (
           <div className="mb-6 flex flex-wrap items-center gap-2 border-b border-[var(--border-hairline)] pb-4 text-xs">
             <span className="font-medium text-[var(--text-muted)]">Đang lọc:</span>
             {activeTopic ? (
               <span className="rounded-full bg-[var(--accent-soft)] px-3 py-1 font-semibold text-[var(--accent-primary)]">
                 Chủ đề: {activeTopic.title}
+              </span>
+            ) : null}
+            {activeAspect ? (
+              <span className="rounded-full bg-[var(--accent-soft)] px-3 py-1 font-semibold text-[var(--accent-primary)]">
+                Nhánh: {activeAspect.title}
               </span>
             ) : null}
             {activeCategory ? (
@@ -364,6 +355,7 @@ export default async function ArticlesPage({ searchParams }: ArticlesPageProps) 
                       href={buildArticlesHref({
                         q: searchTerm,
                         categoryId,
+                        aspectId,
                         topicId,
                         authorId,
                         page: pageNumber - 1
@@ -379,6 +371,7 @@ export default async function ArticlesPage({ searchParams }: ArticlesPageProps) 
                       href={buildArticlesHref({
                         q: searchTerm,
                         categoryId,
+                        aspectId,
                         topicId,
                         authorId,
                         page: pageNumber + 1

@@ -2,6 +2,7 @@ import type { ArticleBundleDto } from "@ecosystem/contracts";
 import { computeSha256Hex } from "./hash";
 import type {
   CrdtYjsUpdateRecord,
+  VaultFolderRecord,
   VaultNoteRecord,
   VaultStats,
   WikiLinkEdgeRecord
@@ -9,9 +10,10 @@ import type {
 import { extractWikiLinks, normalizeNoteKey, resolveBacklinks } from "./wikilinks";
 
 export const PKM_DB_NAME = "the_ecosystem_pkm_v1";
-export const PKM_DB_VERSION = 1;
+export const PKM_DB_VERSION = 2;
 
 export const STORE_VAULT_NOTES = "vault_notes";
+export const STORE_VAULT_FOLDERS = "vault_folders";
 export const STORE_CRDT_UPDATES = "crdt_yjs_updates";
 export const STORE_WIKI_LINKS = "wiki_links_index";
 
@@ -61,6 +63,11 @@ export function openPkmDb(dbName = PKM_DB_NAME): Promise<IDBDatabase> {
         const wikiStore = db.createObjectStore(STORE_WIKI_LINKS, { keyPath: "id" });
         wikiStore.createIndex("by_sourceNoteId", "sourceNoteId", { unique: false });
         wikiStore.createIndex("by_targetNormalized", "targetNormalized", { unique: false });
+      }
+
+      if (!db.objectStoreNames.contains(STORE_VAULT_FOLDERS)) {
+        const folderStore = db.createObjectStore(STORE_VAULT_FOLDERS, { keyPath: "id" });
+        folderStore.createIndex("by_name", "name", { unique: false });
       }
     };
 
@@ -126,6 +133,7 @@ export class PkmVaultRepository {
       sourceArticleId: input.sourceArticleId ?? null,
       categoryPath: input.categoryPath ?? null,
       filePath: input.filePath ?? null,
+      folderId: input.folderId ?? null,
       createdAtUtc: input.createdAtUtc ?? now,
       updatedAtUtc: input.updatedAtUtc ?? now
     };
@@ -178,7 +186,112 @@ export class PkmVaultRepository {
       sourceType: "portal",
       sourceArticleId: bundle.articleId,
       categoryPath: bundle.categoryPath,
+      folderId: existing?.folderId ?? null,
       createdAtUtc: existing?.createdAtUtc ?? bundle.exportedAt,
+      updatedAtUtc: new Date().toISOString()
+    });
+  }
+
+  public async listFolders(): Promise<VaultFolderRecord[]> {
+    const db = await openPkmDb(this.dbName);
+    try {
+      const tx = db.transaction(STORE_VAULT_FOLDERS, "readonly");
+      const all = await idbReq(tx.objectStore(STORE_VAULT_FOLDERS).getAll());
+      return (all as VaultFolderRecord[]).sort((a, b) =>
+        a.name.localeCompare(b.name, "vi", { sensitivity: "base" })
+      );
+    } finally {
+      db.close();
+    }
+  }
+
+  public async createFolder(name: string, id?: string): Promise<VaultFolderRecord> {
+    const trimmed = name.trim();
+    if (!trimmed) {
+      throw new Error("Tên thư mục không được để trống.");
+    }
+    const now = new Date().toISOString();
+    const record: VaultFolderRecord = {
+      id:
+        id ??
+        (typeof crypto !== "undefined" && typeof crypto.randomUUID === "function"
+          ? crypto.randomUUID()
+          : `folder-${Date.now()}-${Math.random().toString(36).slice(2, 8)}`),
+      name: trimmed,
+      createdAtUtc: now,
+      updatedAtUtc: now
+    };
+
+    const db = await openPkmDb(this.dbName);
+    try {
+      const tx = db.transaction(STORE_VAULT_FOLDERS, "readwrite");
+      tx.objectStore(STORE_VAULT_FOLDERS).put(record);
+      await txDone(tx);
+      return record;
+    } finally {
+      db.close();
+    }
+  }
+
+  public async renameFolder(folderId: string, newName: string): Promise<VaultFolderRecord | null> {
+    const trimmed = newName.trim();
+    if (!trimmed) {
+      throw new Error("Tên thư mục không được để trống.");
+    }
+
+    const db = await openPkmDb(this.dbName);
+    try {
+      const tx = db.transaction(STORE_VAULT_FOLDERS, "readwrite");
+      const store = tx.objectStore(STORE_VAULT_FOLDERS);
+      const existing = (await idbReq(store.get(folderId))) as VaultFolderRecord | undefined;
+      if (!existing) {
+        return null;
+      }
+      const updated: VaultFolderRecord = {
+        ...existing,
+        name: trimmed,
+        updatedAtUtc: new Date().toISOString()
+      };
+      store.put(updated);
+      await txDone(tx);
+      return updated;
+    } finally {
+      db.close();
+    }
+  }
+
+  /**
+   * Xóa thư mục và tự động đưa toàn bộ ghi chú bên trong về gốc (folderId = null) để không mất dữ liệu.
+   */
+  public async deleteFolder(folderId: string): Promise<void> {
+    const db = await openPkmDb(this.dbName);
+    try {
+      const tx = db.transaction([STORE_VAULT_FOLDERS, STORE_VAULT_NOTES], "readwrite");
+      tx.objectStore(STORE_VAULT_FOLDERS).delete(folderId);
+
+      const notesStore = tx.objectStore(STORE_VAULT_NOTES);
+      const allNotes = (await idbReq(notesStore.getAll())) as VaultNoteRecord[];
+      const now = new Date().toISOString();
+      for (const note of allNotes) {
+        if (note.folderId === folderId) {
+          notesStore.put({ ...note, folderId: null, updatedAtUtc: now });
+        }
+      }
+
+      await txDone(tx);
+    } finally {
+      db.close();
+    }
+  }
+
+  public async moveNoteToFolder(noteId: string, folderId: string | null): Promise<VaultNoteRecord | null> {
+    const existing = await this.getNoteById(noteId);
+    if (!existing) {
+      return null;
+    }
+    return this.saveNote({
+      ...existing,
+      folderId: folderId ?? null,
       updatedAtUtc: new Date().toISOString()
     });
   }

@@ -15,19 +15,22 @@ public class ClassroomHub : Hub
 {
     private readonly IClassroomPresenceTracker _presenceTracker;
     private readonly IRealtimePresenceCache? _presenceCache;
+    private readonly IClassroomSessionService? _sessionService;
 
     public ClassroomHub(IClassroomPresenceTracker presenceTracker)
-        : this(presenceTracker, null)
+        : this(presenceTracker, null, null)
     {
     }
 
     [ActivatorUtilitiesConstructor]
     public ClassroomHub(
         IClassroomPresenceTracker presenceTracker,
-        IRealtimePresenceCache? presenceCache = null)
+        IRealtimePresenceCache? presenceCache = null,
+        IClassroomSessionService? sessionService = null)
     {
         _presenceTracker = presenceTracker;
         _presenceCache = presenceCache;
+        _sessionService = sessionService;
     }
 
     public async Task<IReadOnlyList<ClassroomParticipantDto>> JoinClassroom(string roomCode)
@@ -244,6 +247,102 @@ public class ClassroomHub : Hub
         await Clients.Group(GetRoomGroup(effectiveRoom)).SendAsync("HandRaiseCancelled", notification);
     }
 
+    /// <summary>
+    /// Học viên chờ duyệt tham gia phòng chờ (waiting group) và thông báo tức thời cho chủ phòng.
+    /// </summary>
+    public async Task RequestJoinApproval(string roomCode)
+    {
+        if (string.IsNullOrWhiteSpace(roomCode))
+        {
+            throw new HubException("Mã phòng học (roomCode) không được để trống.");
+        }
+
+        var normalizedRoom = roomCode.Trim().ToUpperInvariant();
+        var (userId, username, role) = HubIdentityHelper.ExtractIdentity(Context);
+        await Groups.AddToGroupAsync(Context.ConnectionId, GetWaitingGroup(normalizedRoom));
+
+        await Clients.Group(GetRoomGroup(normalizedRoom)).SendAsync("JoinRequestReceived", new
+        {
+            roomCode = normalizedRoom,
+            userId,
+            username,
+            role,
+            requestedAtUtc = DateTime.UtcNow
+        });
+    }
+
+    /// <summary>
+    /// Chủ phòng phát sóng kết quả duyệt / từ chối tới phòng chờ và các thành viên trong phòng.
+    /// </summary>
+    public async Task RespondJoinApproval(string roomCode, string targetUserId, bool approved)
+    {
+        if (string.IsNullOrWhiteSpace(roomCode) || string.IsNullOrWhiteSpace(targetUserId))
+        {
+            throw new HubException("RoomCode và targetUserId không được để trống.");
+        }
+
+        var normalizedRoom = roomCode.Trim().ToUpperInvariant();
+        await EnsureSessionModeratorAsync(normalizedRoom, "duyệt thành viên vào phòng");
+
+        var (_, username, _) = HubIdentityHelper.ExtractIdentity(Context);
+        var payload = new
+        {
+            roomCode = normalizedRoom,
+            userId = targetUserId.Trim(),
+            approved,
+            decidedBy = username,
+            decidedAtUtc = DateTime.UtcNow
+        };
+
+        await Clients.Group(GetWaitingGroup(normalizedRoom)).SendAsync("JoinApprovalUpdated", payload);
+        await Clients.Group(GetRoomGroup(normalizedRoom)).SendAsync("JoinApprovalUpdated", payload);
+    }
+
+    /// <summary>
+    /// Phát sóng sự kiện danh sách bài viết của lớp vừa được thêm bài mới để tất cả học viên đồng bộ ngay.
+    /// </summary>
+    public async Task BroadcastPlaylistUpdated(string roomCode)
+    {
+        if (string.IsNullOrWhiteSpace(roomCode))
+        {
+            return;
+        }
+
+        var normalizedRoom = roomCode.Trim().ToUpperInvariant();
+        var (_, username, _) = HubIdentityHelper.ExtractIdentity(Context);
+        await Clients.Group(GetRoomGroup(normalizedRoom)).SendAsync("PlaylistUpdated", new
+        {
+            roomCode = normalizedRoom,
+            updatedBy = username,
+            updatedAtUtc = DateTime.UtcNow
+        });
+    }
+
+    /// <summary>
+    /// Chủ phòng phát sóng sự kiện đổi bài viết đang giảng để màn hình lớp học chuyển đồng bộ.
+    /// </summary>
+    public async Task BroadcastActiveArticleChanged(string roomCode, string articleId, string? articleTitle = null, string? articleSlug = null)
+    {
+        if (string.IsNullOrWhiteSpace(roomCode) || string.IsNullOrWhiteSpace(articleId))
+        {
+            throw new HubException("RoomCode và articleId không được để trống.");
+        }
+
+        var normalizedRoom = roomCode.Trim().ToUpperInvariant();
+        await EnsureSessionModeratorAsync(normalizedRoom, "chuyển bài giảng cho cả lớp");
+
+        var (_, username, _) = HubIdentityHelper.ExtractIdentity(Context);
+        await Clients.Group(GetRoomGroup(normalizedRoom)).SendAsync("ActiveArticleChanged", new
+        {
+            roomCode = normalizedRoom,
+            articleId = articleId.Trim(),
+            articleTitle = articleTitle ?? string.Empty,
+            articleSlug = articleSlug ?? string.Empty,
+            updatedBy = username,
+            updatedAtUtc = DateTime.UtcNow
+        });
+    }
+
     public override async Task OnDisconnectedAsync(Exception? exception)
     {
         var left = _presenceTracker.LeaveByConnection(Context.ConnectionId);
@@ -265,5 +364,30 @@ public class ClassroomHub : Hub
         }
     }
 
-    public static string GetRoomGroup(string roomCode) => $"room:{roomCode.Trim()}";
+    private async Task EnsureSessionModeratorAsync(string roomCode, string actionDescription)
+    {
+        if (Context.User?.IsInRole(AuthConstants.Roles.Host) == true ||
+            Context.User?.IsInRole(AuthConstants.Roles.Presenter) == true)
+        {
+            return;
+        }
+
+        if (_sessionService != null)
+        {
+            var (userIdStr, _, _) = HubIdentityHelper.ExtractIdentity(Context);
+            if (Guid.TryParse(userIdStr, out var userId))
+            {
+                var session = await _sessionService.GetByRoomCodeAsync(roomCode, userId, isAdmin: false);
+                if (session != null && session.HostId == userId)
+                {
+                    return;
+                }
+            }
+        }
+
+        throw new HubException($"Chỉ chủ phòng (Host) hoặc Presenter mới được phép {actionDescription}.");
+    }
+
+    public static string GetRoomGroup(string roomCode) => $"room:{roomCode.Trim().ToUpperInvariant()}";
+    public static string GetWaitingGroup(string roomCode) => $"waiting:{roomCode.Trim().ToUpperInvariant()}";
 }

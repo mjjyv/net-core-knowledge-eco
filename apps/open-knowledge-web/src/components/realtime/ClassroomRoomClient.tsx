@@ -1,35 +1,44 @@
 "use client";
 
-import type {
-  ArticleDetailResponseDto,
-  ClassroomParticipantDto,
-  ClassroomSessionDetailResponseDto,
-  FloatingMessageDto,
-  HandRaiseNotificationDto,
-  SpotlightStateDto,
-  UserCursorDto
+import {
+  EcosystemApiError,
+  type ArticleDetailResponseDto,
+  type ClassroomArticleItemDto,
+  type ClassroomParticipantDto,
+  type ClassroomSessionDetailResponseDto,
+  type FloatingMessageDto,
+  type HandRaiseNotificationDto,
+  type SpotlightStateDto,
+  type UserCursorDto
 } from "@ecosystem/contracts";
 import { RichContentRenderer } from "@ecosystem/rich-content";
 import type { HubConnection } from "@microsoft/signalr";
 import {
   AlertTriangle,
+  BookOpen,
+  Check,
   Hand,
+  Link2,
   Lock,
   LogOut,
   MessageCircle,
+  Plus,
   Radio,
   Send,
   ShieldCheck,
   Sparkles,
   Undo2,
+  UserCheck,
   Users,
   Wifi,
-  WifiOff
+  WifiOff,
+  X
 } from "lucide-react";
 import { useRouter } from "next/navigation";
 import { useCallback, useEffect, useMemo, useRef, useState, type FormEvent, type MouseEvent } from "react";
 import { useAuth } from "@/components/auth/AuthProvider";
 import { LiveCursorOverlay } from "@/components/realtime/LiveCursorOverlay";
+import { webApiClient } from "@/lib/client-api";
 import { resolveCursorAnchor } from "@/lib/realtime/lerp-cursor";
 import {
   asRecord,
@@ -114,8 +123,64 @@ export interface ClassroomRoomClientProps {
 export function ClassroomRoomClient({ session, article }: ClassroomRoomClientProps) {
   const router = useRouter();
   const { user, accessToken, hasRole } = useAuth();
-  const isLeader = hasRole("Host") || session.hostId === user?.id;
-  const documentId = article?.id ?? session.roomCode;
+  const [roomSession, setRoomSession] = useState<ClassroomSessionDetailResponseDto>(session);
+  const [activeArticle, setActiveArticle] = useState<ArticleDetailResponseDto | null>(article);
+  const [loadingArticleId, setLoadingArticleId] = useState<string | null>(null);
+  const [newArticleUrl, setNewArticleUrl] = useState("");
+  const [addingArticle, setAddingArticle] = useState(false);
+  const [deckNotice, setDeckNotice] = useState<string | null>(null);
+  const [deckError, setDeckError] = useState<string | null>(null);
+  const [admissionBusyUserId, setAdmissionBusyUserId] = useState<string | null>(null);
+
+  const isLeader = hasRole("Host") || roomSession.hostId === user?.id;
+  const documentId = activeArticle?.id ?? roomSession.roomCode;
+  const articleCacheRef = useRef<Map<string, ArticleDetailResponseDto>>(new Map());
+  if (article) {
+    articleCacheRef.current.set(article.id, article);
+  }
+
+  const playlistArticles: ClassroomArticleItemDto[] = useMemo(
+    () => roomSession.articles ?? [],
+    [roomSession.articles]
+  );
+
+  const pendingParticipants = useMemo(
+    () =>
+      (roomSession.participants ?? []).filter(
+        (p) => p.admissionStatusName === "Pending" && p.userId !== user?.id
+      ),
+    [roomSession.participants, user?.id]
+  );
+
+  const refreshRoomDetail = useCallback(async () => {
+    try {
+      const latest = await webApiClient.sessions.getByRoomCode(session.roomCode);
+      setRoomSession(latest);
+      return latest;
+    } catch {
+      return null;
+    }
+  }, [session.roomCode]);
+
+  const loadArticleById = useCallback(async (articleId: string) => {
+    const cached = articleCacheRef.current.get(articleId);
+    if (cached) {
+      setActiveArticle(cached);
+      return cached;
+    }
+    setLoadingArticleId(articleId);
+    try {
+      const fetched = await webApiClient.articles.getById(articleId, undefined, false);
+      articleCacheRef.current.set(fetched.id, fetched);
+      setActiveArticle(fetched);
+      return fetched;
+    } catch {
+      setDeckError("Không thể tải nội dung bài viết được chọn.");
+      return null;
+    } finally {
+      setLoadingArticleId(null);
+    }
+  }, []);
 
   const [activeTab, setActiveTab] = useState<RoomTab>("stage");
   const [connected, setConnected] = useState(false);
@@ -266,6 +331,27 @@ export function ClassroomRoomClient({ session, article }: ClassroomRoomClientPro
       }
     });
 
+    classroomHub.on("JoinRequestReceived", () => {
+      void refreshRoomDetail();
+    });
+
+    classroomHub.on("JoinApprovalUpdated", () => {
+      void refreshRoomDetail();
+    });
+
+    classroomHub.on("PlaylistUpdated", () => {
+      void refreshRoomDetail();
+    });
+
+    classroomHub.on("ActiveArticleChanged", (raw) => {
+      const o = asRecord(raw);
+      const nextArticleId = readStr(o, "articleId", "ArticleId");
+      if (nextArticleId) {
+        void refreshRoomDetail();
+        void loadArticleById(nextArticleId);
+      }
+    });
+
     // CollaborationHub listeners
     collabHub.on("ReceiveCursorPosition", (raw) => {
       const c = parseCursor(raw);
@@ -334,7 +420,7 @@ export function ClassroomRoomClient({ session, article }: ClassroomRoomClientPro
 
         await yjs.hydrate(
           bufferedBytes,
-          article?.markdownContent ?? `# Phòng học ${session.roomCode}\n\nBắt đầu ghi chú chung...`,
+          activeArticle?.markdownContent ?? `# Phòng học ${session.roomCode}\n\nBắt đầu ghi chú chung...`,
           isLeader
         );
         await collabHub.invoke("SendCrdtSyncStep1", documentId, yjs.encodeStateVector());
@@ -371,7 +457,7 @@ export function ClassroomRoomClient({ session, article }: ClassroomRoomClientPro
       void collabHub.stop();
       yjs.destroy();
     };
-  }, [accessToken, session.roomCode, documentId, article?.markdownContent, user?.id, isLeader]);
+  }, [accessToken, session.roomCode, documentId, activeArticle?.markdownContent, user?.id, isLeader, refreshRoomDetail, loadArticleById]);
 
   useEffect(() => {
     if (!connected || !hasActiveRoomWork) {
@@ -513,6 +599,95 @@ export function ClassroomRoomClient({ session, article }: ClassroomRoomClientPro
     }
   }
 
+  async function handleRespondAdmission(targetUserId: string, approve: boolean) {
+    setAdmissionBusyUserId(targetUserId);
+    try {
+      await webApiClient.sessions.respondAdmission(session.roomCode, {
+        userId: targetUserId,
+        approve
+      });
+      const hub = classroomHubRef.current;
+      if (hub && hub.state === "Connected") {
+        await hub.invoke("RespondJoinApproval", session.roomCode, targetUserId, approve).catch(() => {});
+      }
+      await refreshRoomDetail();
+    } finally {
+      setAdmissionBusyUserId(null);
+    }
+  }
+
+  async function handleSelectClassroomArticle(item: ClassroomArticleItemDto) {
+    setDeckError(null);
+    setDeckNotice(null);
+    const loaded = await loadArticleById(item.id);
+    if (!loaded) return;
+
+    if (isLeader) {
+      try {
+        const updated = await webApiClient.sessions.setActiveArticle(session.roomCode, {
+          articleId: item.id
+        });
+        setRoomSession(updated);
+        const hub = classroomHubRef.current;
+        if (hub && hub.state === "Connected") {
+          await hub
+            .invoke("BroadcastActiveArticleChanged", session.roomCode, item.id, item.title, item.slug)
+            .catch(() => {});
+        }
+      } catch {
+        /* local view already updated */
+      }
+    }
+  }
+
+  async function handleAddArticleByUrl(e: FormEvent) {
+    e.preventDefault();
+    const url = newArticleUrl.trim();
+    if (!url) return;
+
+    setAddingArticle(true);
+    setDeckError(null);
+    setDeckNotice(null);
+    try {
+      const updated = await webApiClient.sessions.addArticle(session.roomCode, {
+        articleUrl: url,
+        makeActive: false
+      });
+      setRoomSession(updated);
+      setNewArticleUrl("");
+
+      const latestAdded = updated.articles?.[updated.articles.length - 1];
+      if (latestAdded) {
+        // Pre-fetch nội dung để bấm vào là hiển thị tức thì
+        void webApiClient.articles
+          .getById(latestAdded.id, undefined, false)
+          .then((fetched) => {
+            articleCacheRef.current.set(fetched.id, fetched);
+            if (!activeArticle) {
+              setActiveArticle(fetched);
+            }
+          })
+          .catch(() => {});
+        setDeckNotice(`Đã thêm "${latestAdded.title}" vào lớp — bấm vào tab bài để hiển thị ngay.`);
+      } else {
+        setDeckNotice("Đã thêm bài viết vào danh sách lớp học.");
+      }
+
+      const hub = classroomHubRef.current;
+      if (hub && hub.state === "Connected") {
+        await hub.invoke("BroadcastPlaylistUpdated", session.roomCode).catch(() => {});
+      }
+    } catch (err) {
+      setDeckError(
+        err instanceof EcosystemApiError
+          ? err.message
+          : "Không tìm thấy bài viết ứng với URL đã nhập."
+      );
+    } finally {
+      setAddingArticle(false);
+    }
+  }
+
   async function handleSendFloatingChat(e: FormEvent) {
     e.preventDefault();
     const hub = collabHubRef.current;
@@ -537,14 +712,18 @@ export function ClassroomRoomClient({ session, article }: ClassroomRoomClientPro
               <Radio className="h-3.5 w-3.5" />
               Mã phòng: {session.roomCode}
             </span>
-            {session.roomPasscode ? (
-              <span
-                data-testid="room-passcode-badge"
-                className="inline-flex items-center gap-1 rounded-full border border-[var(--border-hairline)] bg-[var(--bg-subtle)] px-2.5 py-0.5 font-mono font-semibold text-[var(--text-primary)]"
-              >
-                Mật khẩu: {session.roomPasscode}
-              </span>
-            ) : null}
+            <span
+              data-testid="room-approval-badge"
+              className="inline-flex items-center gap-1 rounded-full border border-[var(--border-hairline)] bg-[var(--bg-subtle)] px-2.5 py-0.5 font-semibold text-[var(--text-primary)]"
+            >
+              <UserCheck className="h-3.5 w-3.5 text-[var(--accent-primary)]" />
+              Chủ phòng duyệt
+              {isLeader && pendingParticipants.length > 0 ? (
+                <span className="ml-0.5 rounded-full bg-amber-500 px-1.5 py-0.2 text-[10px] font-bold text-white">
+                  {pendingParticipants.length}
+                </span>
+              ) : null}
+            </span>
             <span
               data-testid="active-learners-count"
               className="inline-flex items-center gap-1 rounded-full border border-[var(--border-hairline)] bg-[var(--bg-subtle)] px-2.5 py-0.5 font-semibold text-[var(--text-primary)]"
@@ -669,6 +848,89 @@ export function ClassroomRoomClient({ session, article }: ClassroomRoomClientPro
       <div className="grid gap-5 lg:grid-cols-12">
         {/* Main Stage or CRDT Co-Editor */}
         <div className="space-y-4 lg:col-span-9">
+          {/* Multi-Article Deck & Live URL Add Bar */}
+          <div
+            data-testid="classroom-article-deck"
+            className="space-y-2.5 rounded-xl border border-[var(--border-hairline)] bg-[var(--bg-surface)] p-3.5"
+          >
+            <div className="flex flex-col gap-2 sm:flex-row sm:items-center sm:justify-between">
+              <div className="flex items-center gap-1.5 text-xs font-semibold text-[var(--text-primary)]">
+                <BookOpen className="h-4 w-4 text-[var(--accent-primary)]" />
+                <span>Bài viết trong lớp ({playlistArticles.length})</span>
+              </div>
+
+              <form
+                onSubmit={(e) => void handleAddArticleByUrl(e)}
+                data-testid="classroom-add-article-form"
+                className="flex flex-1 items-center gap-1.5 sm:max-w-md"
+              >
+                <div className="relative flex-1">
+                  <Link2 className="pointer-events-none absolute top-1/2 left-2.5 h-3.5 w-3.5 -translate-y-1/2 text-[var(--text-muted)]" />
+                  <input
+                    type="text"
+                    value={newArticleUrl}
+                    onChange={(e) => setNewArticleUrl(e.target.value)}
+                    data-testid="classroom-add-article-input"
+                    placeholder="Dán URL /articles/slug để thêm bài vào lớp..."
+                    className="h-8 w-full rounded-lg border border-[var(--border-hairline)] bg-[var(--bg-canvas)] pr-2.5 pl-8 text-xs text-[var(--text-primary)] placeholder:text-[var(--text-muted)] focus:border-[var(--accent-primary)] focus:outline-none"
+                  />
+                </div>
+                <button
+                  type="submit"
+                  disabled={addingArticle || !newArticleUrl.trim()}
+                  data-testid="classroom-add-article-submit"
+                  className="inline-flex h-8 shrink-0 items-center gap-1 rounded-lg bg-[var(--accent-primary)] px-3 text-xs font-semibold text-[var(--accent-on-primary)] hover:bg-[var(--accent-primary-hover)] disabled:opacity-60"
+                >
+                  <Plus className="h-3.5 w-3.5" />
+                  {addingArticle ? "Đang thêm..." : "Thêm bài"}
+                </button>
+              </form>
+            </div>
+
+            {playlistArticles.length > 0 ? (
+              <div className="flex flex-wrap items-center gap-1.5">
+                {playlistArticles.map((item, idx) => {
+                  const isCurrent = activeArticle?.id === item.id;
+                  const isLoadingItem = loadingArticleId === item.id;
+                  return (
+                    <button
+                      key={item.id}
+                      type="button"
+                      onClick={() => void handleSelectClassroomArticle(item)}
+                      data-testid="classroom-article-tab"
+                      className={`inline-flex max-w-xs items-center gap-1.5 rounded-lg border px-3 py-1.5 text-xs transition-colors ${
+                        isCurrent
+                          ? "border-[var(--accent-primary)] bg-[var(--accent-soft)] font-semibold text-[var(--accent-primary)]"
+                          : "border-[var(--border-hairline)] bg-[var(--bg-canvas)] text-[var(--text-secondary)] hover:border-[var(--accent-primary)]/50 hover:text-[var(--text-primary)]"
+                      }`}
+                    >
+                      <span className="font-mono text-[10px] opacity-75">{idx + 1}.</span>
+                      <span className="truncate">{item.title}</span>
+                      {isLoadingItem ? (
+                        <span className="text-[10px] opacity-70">...</span>
+                      ) : null}
+                    </button>
+                  );
+                })}
+              </div>
+            ) : (
+              <p className="text-[11px] text-[var(--text-muted)]">
+                Chưa có bài viết nào trong lớp — dán URL bài viết ở ô bên trên để thêm và hiển thị ngay khi bấm.
+              </p>
+            )}
+
+            {deckNotice ? (
+              <p className="text-[11px] font-medium text-emerald-700 dark:text-emerald-300">
+                {deckNotice}
+              </p>
+            ) : null}
+            {deckError ? (
+              <p className="text-[11px] font-medium text-rose-700 dark:text-rose-300">
+                {deckError}
+              </p>
+            ) : null}
+          </div>
+
           {activeTab === "stage" ? (
             <div
               ref={stageRef}
@@ -696,10 +958,10 @@ export function ClassroomRoomClient({ session, article }: ClassroomRoomClientPro
 
               <RichContentRenderer
                 markdown={
-                  article?.markdownContent ??
+                  activeArticle?.markdownContent ??
                   `# ${session.title}\n\nPhòng học trực tuyến \`${session.roomCode}\` đã sẵn sàng.`
                 }
-                serverBlocks={article?.blocks}
+                serverBlocks={activeArticle?.blocks}
                 downgradeH1
               />
             </div>
@@ -775,8 +1037,63 @@ export function ClassroomRoomClient({ session, article }: ClassroomRoomClientPro
           </form>
         </div>
 
-        {/* Right Sidebar: Participants & Hand Raises */}
+        {/* Right Sidebar: Pending Admissions, Participants & Hand Raises */}
         <aside className="space-y-4 lg:col-span-3">
+          {isLeader && pendingParticipants.length > 0 ? (
+            <section
+              data-testid="classroom-pending-admissions"
+              className="rounded-xl border border-[var(--accent-primary)]/50 bg-[var(--accent-soft)] p-4 text-xs"
+            >
+              <h2 className="flex items-center gap-1.5 font-bold text-[var(--accent-primary)]">
+                <UserCheck className="h-4 w-4" />
+                Chờ duyệt vào phòng ({pendingParticipants.length})
+              </h2>
+              <ul className="mt-2.5 space-y-2">
+                {pendingParticipants.map((pending) => {
+                  const busy = admissionBusyUserId === pending.userId;
+                  return (
+                    <li
+                      key={pending.userId}
+                      className="flex items-center justify-between gap-2 rounded-lg border border-[var(--border-hairline)] bg-[var(--bg-surface)] px-3 py-2"
+                    >
+                      <div className="min-w-0">
+                        <div className="truncate font-semibold text-[var(--text-primary)]">
+                          {pending.fullName || pending.username}
+                        </div>
+                        <div className="truncate font-mono text-[10px] text-[var(--text-muted)]">
+                          @{pending.username}
+                        </div>
+                      </div>
+                      <div className="flex shrink-0 items-center gap-1">
+                        <button
+                          type="button"
+                          disabled={busy}
+                          onClick={() => void handleRespondAdmission(pending.userId, true)}
+                          data-testid="approve-admission-btn"
+                          title="Chấp nhận vào phòng"
+                          className="inline-flex h-7 items-center gap-1 rounded-md bg-[var(--accent-primary)] px-2 text-[11px] font-semibold text-[var(--accent-on-primary)] hover:bg-[var(--accent-primary-hover)] disabled:opacity-60"
+                        >
+                          <Check className="h-3.5 w-3.5" />
+                          Duyệt
+                        </button>
+                        <button
+                          type="button"
+                          disabled={busy}
+                          onClick={() => void handleRespondAdmission(pending.userId, false)}
+                          data-testid="reject-admission-btn"
+                          title="Từ chối"
+                          className="inline-flex h-7 w-7 items-center justify-center rounded-md border border-rose-300/70 text-rose-600 hover:bg-rose-50 disabled:opacity-60 dark:border-rose-800 dark:text-rose-400 dark:hover:bg-rose-950/60"
+                        >
+                          <X className="h-3.5 w-3.5" />
+                        </button>
+                      </div>
+                    </li>
+                  );
+                })}
+              </ul>
+            </section>
+          ) : null}
+
           {isLeader && handRaises.length > 0 ? (
             <section className="rounded-xl border border-amber-300/70 bg-amber-50 p-4 text-xs dark:border-amber-700/60 dark:bg-amber-950/40">
               <h2 className="flex items-center gap-1.5 font-bold text-amber-900 dark:text-amber-300">

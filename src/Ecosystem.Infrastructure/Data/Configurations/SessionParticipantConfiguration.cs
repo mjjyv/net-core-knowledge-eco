@@ -18,6 +18,11 @@ public class SessionParticipantConfiguration : IEntityTypeConfiguration<SessionP
         builder.Property(p => p.Role)
             .IsRequired();
 
+        builder.Property(p => p.AdmissionStatus)
+            .IsRequired()
+            .HasDefaultValue(Ecosystem.Domain.Enums.ParticipantAdmissionStatus.Approved)
+            .HasSentinel((Ecosystem.Domain.Enums.ParticipantAdmissionStatus)(-1));
+
         builder.Property(p => p.CanInteract)
             .HasDefaultValue(false);
 

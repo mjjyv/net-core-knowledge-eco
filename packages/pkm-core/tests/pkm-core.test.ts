@@ -133,4 +133,34 @@ describe("@ecosystem/pkm-core", () => {
     expect(exportedMd).toContain("contentSha256: \"sha256-portal-sample\"");
     expect(exportedMd).toContain("# SignalR");
   });
+
+  it("creates, renames, assigns notes to, and deletes folders without losing notes", async () => {
+    const repo = new PkmVaultRepository(`test_folders_${Date.now()}_${Math.random()}`);
+
+    const folder = await repo.createFolder("Hệ thống phân tán");
+    expect(folder.name).toBe("Hệ thống phân tán");
+
+    const renamed = await repo.renameFolder(folder.id, "Kiến trúc Backend");
+    expect(renamed?.name).toBe("Kiến trúc Backend");
+
+    const note = await repo.saveNote({
+      id: "note-in-folder",
+      title: "Ghi chú trong thư mục",
+      markdownContent: "# Test",
+      tags: ["arch"],
+      sourceType: "local",
+      folderId: folder.id
+    });
+    expect(note.folderId).toBe(folder.id);
+
+    const folders = await repo.listFolders();
+    expect(folders.map((f) => f.name)).toEqual(["Kiến trúc Backend"]);
+
+    await repo.deleteFolder(folder.id);
+    expect(await repo.listFolders()).toEqual([]);
+
+    const noteAfterDelete = await repo.getNoteById("note-in-folder");
+    expect(noteAfterDelete).not.toBeNull();
+    expect(noteAfterDelete?.folderId).toBeNull();
+  });
 });

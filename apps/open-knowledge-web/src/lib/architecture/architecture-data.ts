@@ -527,12 +527,12 @@ export const ARCHITECTURE_DATASET: ArchitectureDataset = {
       kind: "controller",
       slotIndex: 0,
       sourcePath: "src/Ecosystem.WebAPI/Controllers/SessionsController.cs",
-      summary: "REST API tạo phòng học (Passcode & thời hạn), tham gia phòng, điều khiển Spotlight và kết thúc phiên.",
+      summary: "REST API tạo phòng học nhiều bài viết, xét duyệt thành viên vào phòng, thêm/chuyển bài viết trong lớp và điều khiển Spotlight.",
       responsibilities: [
-        "Tạo phòng gắn ArticleId/ArticleUrl, trả mã phòng & mật khẩu 6 ký tự",
-        "Điều phối Spotlight, cấp quyền tương tác 60s và đóng phiên lưu xuống DB"
+        "Tạo phòng gắn nhiều ArticleIds/ArticleUrls (Playlist), bỏ mật khẩu phòng",
+        "Xét duyệt vào phòng (/participants/admission), thêm URL bài viết mới (/articles), chuyển bài đang chiếu (/articles/active)"
       ],
-      highlights: ["RoomPasscode", "REST Persistence"]
+      highlights: ["Host Admission", "Multi-Article Playlist"]
     },
     {
       id: "hub_realtime",
@@ -545,11 +545,11 @@ export const ARCHITECTURE_DATASET: ArchitectureDataset = {
       sourcePath: "src/Ecosystem.WebAPI/Hubs/ClassroomHub.cs",
       summary: "Hai ASP.NET Core SignalR Hubs hỗ trợ song song JSON và MessagePack nhị phân độ trễ thấp.",
       responsibilities: [
-        "ClassroomHub: Spotlight Mode, chuyển slide, Giơ tay (hoàn tác), cấp quyền 60s, Heartbeat",
+        "ClassroomHub: Phòng chờ duyệt (RequestJoinApproval/RespondJoinApproval), đổi bài giảng đồng bộ (ActiveArticleChanged/PlaylistUpdated), Spotlight, Giơ tay & cấp quyền 60s",
         "CollaborationHub: Con trỏ tương đối [0..1] theo BlockId, chat nổi 8s, Yjs CRDT Binary Relay",
         "Chặn con trỏ Audience khi bật Spotlight mà chưa có CanInteract (Cursor Suppression)"
       ],
-      highlights: ["MessagePack Binary", "Yjs CRDT Relay", "Cursor Suppression"]
+      highlights: ["MessagePack Binary", "Waiting Room Sync", "Yjs CRDT Relay"]
     },
     {
       id: "worker_classroom",
@@ -570,18 +570,18 @@ export const ARCHITECTURE_DATASET: ArchitectureDataset = {
     {
       id: "svc_sessions",
       label: "ClassroomSessionService",
-      subtitle: "Presence & Cache Contracts",
+      subtitle: "Admission & Playlist Logic",
       layer: "application",
       aspect: "realtime",
       kind: "service",
       slotIndex: 0,
       sourcePath: "src/Ecosystem.Application/Services/ClassroomSessionService.cs",
-      summary: "Quản trị vòng đời phòng học bền vững, kiểm tra mật khẩu, thời hạn và quyền tương tác.",
+      summary: "Quản trị vòng đời phòng học, cơ chế chủ phòng duyệt vào (Pending → Approved/Rejected), danh sách nhiều bài viết và thời hạn phòng.",
       responsibilities: [
-        "Tách slug từ ArticleUrl khi tạo phòng; sinh RoomCode và RoomPasscode an toàn",
-        "Kiểm tra trạng thái Active & ExpiresAtUtc trước khi cho học viên Join"
+        "Phân giải nhiều ArticleIds/ArticleUrls lưu vào ArticleIdsJson; cho phép thêm bài mới bằng URL ngay khi lớp đang học",
+        "Tạo yêu cầu Pending cho học viên mới, chỉ cho vào lớp sau khi chủ phòng duyệt (RespondAdmissionAsync)"
       ],
-      highlights: ["15–480m Expiry", "Passcode Check"]
+      highlights: ["Pending → Approved", "Live URL Add/Switch"]
     },
     {
       id: "dom_classroom",
@@ -592,12 +592,12 @@ export const ARCHITECTURE_DATASET: ArchitectureDataset = {
       kind: "entity",
       slotIndex: 0,
       sourcePath: "src/Ecosystem.Domain/Entities/ClassroomSession.cs",
-      summary: "Thực thể phiên phòng học trực tuyến và danh sách thành viên kèm thời hạn quyền tương tác.",
+      summary: "Thực thể phiên phòng học nhiều bài viết và thành viên kèm trạng thái xét duyệt vào phòng & quyền tương tác.",
       responsibilities: [
-        "Lưu RoomCode, RoomPasscode, IsSpotlightActive, ActiveBlockId, ExpiresAtUtc",
-        "SessionParticipant theo dõi Role, CanInteract và PermissionExpiresAtUtc"
+        "Lưu RoomCode, ArticleId (bài đang chiếu), ArticleIdsJson (playlist), IsSpotlightActive, ActiveBlockId, ExpiresAtUtc",
+        "SessionParticipant theo dõi Role, AdmissionStatus (Pending/Approved/Rejected), CanInteract và PermissionExpiresAtUtc"
       ],
-      highlights: ["SessionStatus", "Permission TTL"]
+      highlights: ["AdmissionStatus", "ArticleIdsJson"]
     },
     {
       id: "repo_sessions",
@@ -1305,43 +1305,43 @@ export const ARCHITECTURE_DATASET: ArchitectureDataset = {
       category: "use_case",
       aspect: "realtime",
       actor: "Presenter",
-      name: "Mở phòng học, Điều phối Spotlight & Kết thúc phiên",
-      summary: "Giảng viên mở phòng có Passcode & thời lượng, khóa tầm nhìn cả lớp (Spotlight) và đóng phiên học an toàn.",
+      name: "Mở phòng nhiều bài viết, Duyệt thành viên & Điều phối Spotlight",
+      summary: "Chủ phòng chọn sẵn nhiều bài viết khi tạo lớp, thêm/chuyển bài bằng URL ngay khi đang dạy, duyệt học viên vào phòng và điều phối Spotlight.",
       steps: [
         {
           order: 1,
           edgeId: "e_cc_rate_sessions",
-          action: "Kiểm tra JWT và quyền tạo phòng (mọi thành viên đã đăng nhập đều có thể mở phòng tự học/giảng dạy).",
-          beginnerNote: "Xác định rõ ai là chủ phòng (HostId) để trao quyền điều phối bảng, cấp quyền tương tác và đóng phòng.",
-          payload: "POST /api/v1/sessions { title, roomPasscode, durationMinutes }"
+          action: "Kiểm tra JWT và nhận yêu cầu mở phòng kèm danh sách nhiều bài viết (ArticleIds / ArticleUrls) & thời hạn.",
+          beginnerNote: "Bỏ hoàn toàn mật khẩu phòng phức tạp: bất kỳ thành viên đăng nhập nào cũng mở được phòng với danh sách nhiều bài học sẵn sàng để chuyển qua lại nhanh chóng.",
+          payload: "POST /api/v1/sessions { title, articleIds[], articleUrls[], durationMinutes }"
         },
         {
           order: 2,
           edgeId: "e_sess_ctrl_svc",
-          action: "SessionsController gọi ClassroomSessionService khởi tạo phòng học và tính thời điểm tự đóng (ExpiresAtUtc).",
-          beginnerNote: "Mỗi phòng có thời lượng giới hạn (15–480 phút) để tránh phòng mở quên không tắt gây rác hệ thống.",
-          payload: "CreateSessionDto"
+          action: "SessionsController gọi ClassroomSessionService khởi tạo phòng học, tính ExpiresAtUtc và gán chủ phòng trạng thái Approved.",
+          beginnerNote: "Mỗi phòng có thời lượng giới hạn (15–480 phút) để tránh phòng mở quên không tắt; chủ phòng tự động được duyệt vào thẳng không cần chờ.",
+          payload: "ClassroomSessionCreateDto"
         },
         {
           order: 3,
           edgeId: "e_sess_svc_art",
-          action: "Xác minh bài viết giảng dạy qua ArticleId hoặc tự động tách Slug từ link bài viết (ArticleUrl).",
-          beginnerNote: "Giảng viên chỉ cần dán link bài viết là cả phòng học sẽ tự động hiển thị đúng bài học đó để cùng đọc và tương tác.",
-          payload: "IArticleService.GetBySlugAsync()"
+          action: "Phân giải tất cả ArticleIds và tách Slug từ các ArticleUrls thành danh sách bài viết hợp lệ (ArticleIdsJson).",
+          beginnerNote: "Khi đang dạy trong lớp, chủ phòng hoặc thành viên đã duyệt còn có thể dán thêm URL bài viết mới (/articles/slug) để xuất hiện tab sẵn sàng bấm hiển thị ngay.",
+          payload: "POST /sessions/{code}/articles | PUT /sessions/{code}/articles/active"
         },
         {
           order: 4,
           edgeId: "e_sess_svc_repo",
-          action: "Lưu ClassroomSession và người chủ trì xuống CSDL qua Repository.",
-          beginnerNote: "Lưu thông tin phòng xuống CSDL để kể cả khi tải lại trang, mã phòng và mật khẩu vẫn giữ nguyên.",
-          payload: "RoomCode (VD: NET801) + RoomPasscode"
+          action: "Lưu ClassroomSession (ArticleIdsJson + ArticleId đang chiếu) và SessionParticipant chủ phòng xuống CSDL.",
+          beginnerNote: "Lưu danh sách bài học xuống CSDL giúp khi tải lại trang hoặc học viên mới được duyệt vào, cả lớp vẫn nhìn thấy đúng danh sách bài giảng.",
+          payload: "RoomCode (VD: NET801) + ArticleIdsJson[]"
         },
         {
           order: 5,
           edgeId: "e_hub_cache",
-          action: "Qua ClassroomHub: bật Spotlight Mode (khóa tầm nhìn vào ActiveBlockId), chuyển slide và đóng phiên khi hết buổi.",
-          beginnerNote: "Khi bật Spotlight, màn hình tất cả học viên tự cuộn theo đúng đoạn văn giảng viên đang nói, giúp cả lớp không bị lạc bài.",
-          payload: "SpotlightModeChanged | POST /sessions/{code}/end"
+          action: "Qua ClassroomHub: duyệt thành viên (RespondJoinApproval), phát đồng bộ đổi bài viết (ActiveArticleChanged), bật Spotlight Mode và đóng phiên.",
+          beginnerNote: "Khi chủ phòng bấm sang bài viết khác hoặc bật Spotlight, toàn bộ màn hình học viên tự động đồng bộ bài giảng và vị trí cuộn theo thời gian thực.",
+          payload: "ActiveArticleChanged | SpotlightModeChanged | POST /sessions/{code}/end"
         }
       ]
     },
@@ -1351,36 +1351,36 @@ export const ARCHITECTURE_DATASET: ArchitectureDataset = {
       category: "use_case",
       aspect: "realtime",
       actor: "Audience",
-      name: "Học viên vào phòng (Passcode), Giơ tay & Nhận quyền 60s",
-      summary: "Học viên nhập mã phòng và mật khẩu, kết nối SignalR MessagePack, giơ tay phát biểu và nhận quyền tương tác 60 giây.",
+      name: "Học viên xin duyệt vào phòng, Giơ tay & Nhận quyền 60s",
+      summary: "Học viên bấm vào mã phòng → chờ ở Phòng chờ (Pending) → chủ phòng bấm Duyệt tức thì qua SignalR → vào lớp giơ tay nhận quyền tương tác 60s.",
       steps: [
         {
           order: 1,
           edgeId: "e_sess_ctrl_svc",
-          action: "Học viên gọi POST /api/v1/sessions/{roomCode}/join kèm mật khẩu phòng (nếu có).",
-          beginnerNote: "Bước này giống như 'xuất trình vé vào cửa lớp học' qua HTTP trước khi nối đường dây trực tiếp WebSocket.",
-          payload: "JoinSessionDto { roomPasscode }"
+          action: "Học viên gọi POST /api/v1/sessions/{roomCode}/join mà không cần nhập mật khẩu phòng.",
+          beginnerNote: "Thay vì phải hỏi và gõ mật khẩu dài dòng, học viên chỉ cần bấm vào phòng để gửi yêu cầu xin phép chủ phòng xác nhận.",
+          payload: "POST /api/v1/sessions/{roomCode}/join"
         },
         {
           order: 2,
           edgeId: "e_sess_svc_dom",
-          action: "ClassroomSessionService kiểm tra phòng còn Active, chưa quá hạn ExpiresAtUtc, khớp mật khẩu và tạo SessionParticipant.",
-          beginnerNote: "Học viên mới vào mặc định CanInteract = false (chỉ xem/nghe) để tránh 50 người cùng quơ chuột làm rối màn hình lớp học.",
-          payload: "SessionParticipant { Role: Audience, CanInteract: false }"
+          action: "ClassroomSessionService kiểm tra phòng còn Active, chưa quá hạn ExpiresAtUtc và ghi SessionParticipant với AdmissionStatus = Pending.",
+          beginnerNote: "Học viên mới được giữ ở Phòng chờ (Pending) với CanInteract = false cho đến khi chủ phòng bấm 'Duyệt' (Approved) hoặc 'Từ chối' (Rejected).",
+          payload: "SessionParticipant { AdmissionStatus: Pending, CanInteract: false }"
         },
         {
           order: 3,
           edgeId: "e_cc_rate_hub",
-          action: "Trình duyệt mở kết nối SignalR WebSocket tới /hubs/classroom kèm ?access_token=... và giao thức nhị phân MessagePack.",
-          beginnerNote: "WebSocket giống như cuộc gọi điện thoại hai chiều luôn mở sẵn, còn MessagePack nén dữ liệu dạng nhị phân giúp truyền nhanh và nhẹ hơn JSON.",
-          payload: "WSS /hubs/classroom (MessagePack)"
+          action: "Phòng chờ mở kết nối SignalR (/hubs/classroom) gọi RequestJoinApproval để báo tức thì cho chủ phòng; khi chủ phòng bấm Duyệt, học viên tự động vào lớp.",
+          beginnerNote: "Chủ phòng thấy ngay thẻ 'Chờ duyệt vào phòng' trên thanh bên và bấm 'Duyệt' — màn hình học viên tự chuyển thẳng vào lớp trong tích tắc mà không cần F5.",
+          payload: "RequestJoinApproval → POST /participants/admission → JoinApprovalUpdated(approved: true)"
         },
         {
           order: 4,
           edgeId: "e_hub_svc",
-          action: "Học viên bấm Giơ tay (HandRaise); giảng viên bấm duyệt cấp quyền tương tác tạm thời 60 giây.",
-          beginnerNote: "Học viên cũng có thể bấm 'Hạ tay' để hoàn tác; khi được duyệt, quyền tương tác tự động hết hạn sau 60s để lớp học luôn trật tự.",
-          payload: "GrantInteractivePermission(roomCode, userId, 60s)"
+          action: "Trong lớp, học viên chuyển xem các bài viết trong danh sách, dán thêm URL bài học hoặc bấm Giơ tay (HandRaise) xin quyền tương tác 60 giây.",
+          beginnerNote: "Học viên có thể tự do bấm chuyển tab bài viết (khi không khóa Spotlight) và hạ tay hoàn tác nếu đổi ý; quyền tương tác tự động hết hạn sau 60s.",
+          payload: "HandRaise(userId) → GrantInteractivePermission(roomCode, userId, 60s)"
         },
         {
           order: 5,
