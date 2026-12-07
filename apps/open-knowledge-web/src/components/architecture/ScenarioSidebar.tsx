@@ -73,7 +73,7 @@ export function ScenarioSidebar({
   return (
     <aside
       aria-label="Bảng kịch bản Use Cases và Sequence Flows"
-      className="flex h-full w-full flex-col border-b border-[var(--border-hairline)] bg-[var(--bg-surface)] lg:w-72 lg:shrink-0 lg:border-r lg:border-b-0"
+      className="flex h-full w-full flex-col border-b border-[var(--border-hairline)] bg-[var(--bg-surface)] lg:w-68 lg:shrink-0 lg:border-r lg:border-b-0 xl:w-72"
     >
       {/* 2 Tabs: Use Cases vs Sequence Flows */}
       <div className="grid grid-cols-2 border-b border-[var(--border-hairline)] p-2 gap-1.5 bg-[var(--bg-subtle)]/50">

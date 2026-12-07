@@ -391,6 +391,13 @@ test.describe("The Ecosystem Web-Only MVP E2E & Security Suite (Phase 23)", () =
     await expect(page.getByTestId("arch-playback-bar")).toContainText("SEQ-02");
     await expect(page.getByTestId("arch-playback-bar")).toContainText("Bước 1/");
     await expect(page.getByTestId("arch-beginner-note")).toContainText("Gọi để làm gì?");
+    await expect(page.getByTestId("arch-step-detail-panel")).toBeVisible();
+    await expect(page.getByTestId("arch-step-method")).toBeVisible();
+
+    const overflowWithStepPanel = await page.evaluate(
+      () => document.documentElement.scrollWidth > window.innerWidth
+    );
+    expect(overflowWithStepPanel).toBe(false);
 
     // Step forward via Next button
     await page.getByRole("button", { name: "Bước tiếp theo" }).click();

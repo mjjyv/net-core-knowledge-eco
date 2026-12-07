@@ -92,6 +92,10 @@ export interface FlowStep {
   action: string;
   /** Giải thích bằng ngôn ngữ dễ hiểu cho người mới: bước này gọi để làm gì và vì sao cần tách như vậy. */
   beginnerNote: string;
+  /** Tệp mã nguồn thực thi chính ở bước này (nếu không điền sẽ suy ra từ nút nguồn/đích). */
+  filePath?: string;
+  /** Tên phương thức / hàm / middleware cụ thể chạy ở bước này. */
+  method?: string;
   payload?: string;
 }
 

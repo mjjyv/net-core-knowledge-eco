@@ -46,7 +46,7 @@ export interface ComponentNodeData extends Record<string, unknown> {
   isDimmed: boolean;
   isSelected: boolean;
   isHighlighted: boolean;
-  isCurrentStepEndpoint: boolean;
+  currentStepRole: "source" | "target" | null;
 }
 
 export type SwimlaneFlowNode = Node<SwimlaneNodeData, "swimlaneBand">;
@@ -191,32 +191,33 @@ export const ComponentCardNode = memo(function ComponentCardNode({
     isDimmed,
     isSelected,
     isHighlighted,
-    isCurrentStepEndpoint
+    currentStepRole
   } = data;
 
   const Icon = KIND_ICON_MAP[archNode.kind] ?? Box;
   const kindLabel = KIND_LABEL_MAP[archNode.kind] ?? archNode.kind;
+  const isCurrentStepEndpoint = currentStepRole !== null;
 
   return (
     <div
       style={{
         width: 220,
         height: 82,
-        opacity: isDimmed ? 0.15 : 1
+        opacity: isDimmed ? 0.14 : 1
       }}
       className={`group relative flex h-full w-full flex-col justify-between overflow-hidden rounded-xl border bg-[var(--bg-surface)] px-3 py-2.5 transition-all duration-200 ${
         isCurrentStepEndpoint
-          ? "border-[var(--accent-primary)] ring-2 ring-[var(--accent-primary)]/45 shadow-md"
+          ? "border-amber-500 ring-2 ring-amber-500/45 shadow-md dark:border-amber-400 dark:ring-amber-400/40"
           : isSelected
             ? "border-[var(--accent-primary)] ring-2 ring-[var(--accent-primary)] shadow-md"
             : isHighlighted
-              ? "border-[var(--accent-primary)]/75 shadow-sm"
+              ? "border-[var(--accent-primary)]/70 shadow-xs"
               : "border-[var(--border-hairline)] hover:border-[var(--border-strong)] hover:shadow-xs"
       }`}
     >
       <span
         className="absolute top-0 left-0 h-full w-1"
-        style={{ backgroundColor: aspect.accentHex }}
+        style={{ backgroundColor: isCurrentStepEndpoint ? "#D97706" : aspect.accentHex }}
         aria-hidden="true"
       />
 
@@ -274,9 +275,15 @@ export const ComponentCardNode = memo(function ComponentCardNode({
           <Icon className="h-2.5 w-2.5 shrink-0" style={{ color: aspect.accentHex }} />
           {kindLabel}
         </span>
-        <span className="font-mono text-[9.5px] font-semibold text-[var(--text-muted)]">
-          {aspect.shortCode}
-        </span>
+        {currentStepRole ? (
+          <span className="rounded bg-amber-600 px-1.5 py-0.5 font-mono text-[9px] font-bold text-white dark:bg-amber-500 dark:text-slate-950">
+            {currentStepRole === "source" ? "Gọi đi" : "Nhận xử lý"}
+          </span>
+        ) : (
+          <span className="font-mono text-[9.5px] font-semibold text-[var(--text-muted)]">
+            {aspect.shortCode}
+          </span>
+        )}
       </div>
 
       <div className="pl-1">

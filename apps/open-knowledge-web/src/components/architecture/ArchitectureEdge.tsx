@@ -8,9 +8,8 @@ import {
   type EdgeProps
 } from "@xyflow/react";
 import { memo } from "react";
+import type { CorridorRouteKind } from "@/lib/architecture/edge-router";
 import type { EdgeDirection, EdgeRelation } from "@/lib/architecture/schema";
-
-export type CorridorRouteKind = "direct" | "horizontal-bus" | "vertical-gutter";
 
 export interface ArchitectureEdgeData extends Record<string, unknown> {
   label?: string;
@@ -20,9 +19,12 @@ export interface ArchitectureEdgeData extends Record<string, unknown> {
   isDimmed: boolean;
   isHighlighted: boolean;
   isCurrentStep: boolean;
+  /** True khi đang bật chế độ xem từng bước (có 1 bước cụ thể đang active) để làm dịu các bước còn lại */
+  hasActiveStep: boolean;
   stepOrders: number[];
   routeKind: CorridorRouteKind;
   corridorCoord?: number;
+  labelRatio?: number;
 }
 
 export type ArchitectureFlowEdge = Edge<ArchitectureEdgeData, "architectureEdge">;
@@ -32,11 +34,7 @@ interface Point {
   y: number;
 }
 
-/**
- * Xây dựng đường SVG vuông góc có bo tròn mượt ở mọi góc cua để cạnh đi gọn gàng trong hành lang trống.
- */
-function buildRoundedOrthogonalPath(rawPoints: Point[], radius = 14): string {
-  // Lọc bỏ các điểm trùng liên tiếp
+function buildRoundedOrthogonalPath(rawPoints: Point[], radius = 13): string {
   const points: Point[] = [];
   for (const pt of rawPoints) {
     const prev = points[points.length - 1];
@@ -95,13 +93,13 @@ export const ArchitectureEdge = memo(function ArchitectureEdge({
 }: EdgeProps<ArchitectureFlowEdge>) {
   const routeKind = data?.routeKind ?? "direct";
   const corridorCoord = data?.corridorCoord;
+  const labelRatio = data?.labelRatio ?? 0.5;
 
   let edgePath = "";
   let labelX = (sourceX + targetX) / 2;
   let labelY = (sourceY + targetY) / 2;
 
   if (routeKind === "horizontal-bus" && typeof corridorCoord === "number") {
-    // Rẽ thẳng ra hành lang ngang trống (trên tầng 1, dưới tầng 4 hoặc giữa hai tầng) để không cắt ngang bất kỳ ô nào
     const busY = corridorCoord;
     const points: Point[] = [
       { x: sourceX, y: sourceY },
@@ -110,11 +108,9 @@ export const ArchitectureEdge = memo(function ArchitectureEdge({
       { x: targetX, y: targetY }
     ];
     edgePath = buildRoundedOrthogonalPath(points, 14);
-    // Đặt nhãn ngay giữa đoạn hành lang ngang hoàn toàn thoáng
-    labelX = sourceX + (targetX - sourceX) * 0.5;
+    labelX = sourceX + (targetX - sourceX) * labelRatio;
     labelY = busY;
   } else if (routeKind === "vertical-gutter" && typeof corridorCoord === "number") {
-    // Rẽ ra rãnh dọc bên hông cột để vòng qua ô anh em đang xếp chồng bên dưới/trên
     const gutterX = corridorCoord;
     const points: Point[] = [
       { x: sourceX, y: sourceY },
@@ -124,7 +120,23 @@ export const ArchitectureEdge = memo(function ArchitectureEdge({
     ];
     edgePath = buildRoundedOrthogonalPath(points, 14);
     labelX = gutterX;
-    labelY = sourceY + (targetY - sourceY) * 0.5;
+    labelY = sourceY + (targetY - sourceY) * labelRatio;
+  } else if (routeKind === "bottom-bypass" && typeof corridorCoord === "number") {
+    // Xuất phát từ ĐÁY Service -> xuống 12px -> lách qua khe sát cạnh thẻ anh em -> vào ĐỈNH Entity
+    const bypassX = corridorCoord;
+    const dropY = sourceY + 12;
+    const approachY = targetY - 18;
+    const points: Point[] = [
+      { x: sourceX, y: sourceY },
+      { x: sourceX, y: dropY },
+      { x: bypassX, y: dropY },
+      { x: bypassX, y: approachY },
+      { x: targetX, y: approachY },
+      { x: targetX, y: targetY }
+    ];
+    edgePath = buildRoundedOrthogonalPath(points, 10);
+    labelX = bypassX;
+    labelY = dropY + (approachY - dropY) * labelRatio;
   } else {
     const [smoothPath, sLabelX, sLabelY] = getSmoothStepPath({
       sourceX,
@@ -144,12 +156,17 @@ export const ArchitectureEdge = memo(function ArchitectureEdge({
   const isDimmed = data?.isDimmed ?? false;
   const isHighlighted = data?.isHighlighted ?? false;
   const isCurrentStep = data?.isCurrentStep ?? false;
+  const hasActiveStep = data?.hasActiveStep ?? false;
   const isCrossCutting = data?.crossCutting ?? false;
   const isStatic = data?.direction === "static";
   const stepOrders = data?.stepOrders ?? [];
 
+  // Khi đang xem 1 bước cụ thể: tô màu CAM HỔ PHÁCH nổi bật (#D97706) cho bước đang xem,
+  // còn các bước khác trong cùng luồng dịu xuống (muted teal) để bước đang xem bật hẳn lên!
+  const isOtherStepInActiveFlow = hasActiveStep && isHighlighted && !isCurrentStep;
+
   const strokeColor = isCurrentStep
-    ? "var(--accent-primary)"
+    ? "#D97706"
     : isHighlighted
       ? isStatic
         ? "#B45309"
@@ -160,16 +177,38 @@ export const ArchitectureEdge = memo(function ArchitectureEdge({
           ? "#B45309"
           : "#6B7280";
 
-  const strokeWidth = isCurrentStep ? 3.2 : isHighlighted ? 2.3 : 1.35;
-  const opacity = isDimmed ? 0.08 : isCurrentStep ? 1 : isHighlighted ? 0.95 : 0.52;
+  const strokeWidth = isCurrentStep
+    ? 3.6
+    : isOtherStepInActiveFlow
+      ? 1.75
+      : isHighlighted
+        ? 2.25
+        : 1.3;
 
-  const dashArray = isCurrentStep || isHighlighted
-    ? isCrossCutting
-      ? "6 4"
-      : "8 5"
-    : isCrossCutting || isStatic
-      ? "5 4"
-      : undefined;
+  const opacity = isDimmed
+    ? 0.08
+    : isCurrentStep
+      ? 1
+      : isOtherStepInActiveFlow
+        ? 0.48
+        : isHighlighted
+          ? 0.92
+          : 0.48;
+
+  const animateDash = isCurrentStep || (isHighlighted && !hasActiveStep);
+  const dashArray = isCurrentStep
+    ? "9 5"
+    : isOtherStepInActiveFlow
+      ? isCrossCutting
+        ? "5 4"
+        : undefined
+      : isHighlighted
+        ? isCrossCutting
+          ? "6 4"
+          : "8 5"
+        : isCrossCutting || isStatic
+          ? "5 4"
+          : undefined;
 
   return (
     <>
@@ -177,13 +216,14 @@ export const ArchitectureEdge = memo(function ArchitectureEdge({
         id={id}
         path={edgePath}
         markerEnd={markerEnd}
-        className={isCurrentStep || isHighlighted ? "arch-edge-animated" : undefined}
+        className={animateDash ? "arch-edge-animated" : undefined}
         style={{
           stroke: strokeColor,
           strokeWidth,
           opacity,
           strokeDasharray: dashArray,
-          transition: "opacity 200ms ease, stroke-width 200ms ease"
+          filter: isCurrentStep ? "drop-shadow(0 0 4px rgba(217, 119, 6, 0.45))" : undefined,
+          transition: "opacity 200ms ease, stroke-width 200ms ease, stroke 200ms ease"
         }}
       />
 
@@ -194,16 +234,16 @@ export const ArchitectureEdge = memo(function ArchitectureEdge({
               position: "absolute",
               transform: `translate(-50%, -50%) translate(${labelX}px, ${labelY}px)`,
               pointerEvents: "none",
-              zIndex: isCurrentStep ? 60 : 30
+              zIndex: isCurrentStep ? 80 : 30
             }}
             className="flex items-center gap-1"
           >
             {stepOrders.length > 0 ? (
               <span
-                className={`inline-flex h-5.5 min-w-5.5 items-center justify-center rounded-full px-1.5 font-mono text-[11px] font-bold shadow-sm ${
+                className={`inline-flex h-5.5 min-w-5.5 items-center justify-center rounded-full px-1.5 font-mono text-[11px] font-bold shadow-sm transition-transform ${
                   isCurrentStep
-                    ? "scale-110 bg-[var(--accent-primary)] text-[var(--accent-on-primary)] ring-2 ring-[var(--bg-surface)]"
-                    : "border border-[var(--accent-primary)] bg-[var(--bg-surface)] text-[var(--accent-primary)]"
+                    ? "scale-115 bg-amber-600 text-white ring-2 ring-amber-200 dark:bg-amber-500 dark:text-slate-950 dark:ring-amber-900"
+                    : "border border-[var(--accent-primary)]/70 bg-[var(--bg-surface)]/95 text-[var(--accent-primary)] opacity-85"
                 }`}
               >
                 {stepOrders.join(",")}
@@ -211,7 +251,13 @@ export const ArchitectureEdge = memo(function ArchitectureEdge({
             ) : null}
 
             {data?.label && (isCurrentStep || (isHighlighted && stepOrders.length === 0)) ? (
-              <span className="rounded-md border border-[var(--border-hairline)] bg-[var(--bg-surface)]/95 px-2 py-0.5 font-mono text-[10px] font-medium whitespace-nowrap text-[var(--text-primary)] shadow-xs">
+              <span
+                className={`rounded-md border px-2 py-0.5 font-mono text-[10px] font-semibold whitespace-nowrap shadow-xs ${
+                  isCurrentStep
+                    ? "border-amber-500 bg-amber-50 text-amber-900 dark:border-amber-500/80 dark:bg-amber-950/95 dark:text-amber-200"
+                    : "border-[var(--border-hairline)] bg-[var(--bg-surface)]/95 text-[var(--text-primary)]"
+                }`}
+              >
                 {data.label}
               </span>
             ) : null}
