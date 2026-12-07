@@ -261,13 +261,13 @@ public class ClassroomHub : Hub
         var (userId, username, role) = HubIdentityHelper.ExtractIdentity(Context);
         await Groups.AddToGroupAsync(Context.ConnectionId, GetWaitingGroup(normalizedRoom));
 
-        await Clients.Group(GetRoomGroup(normalizedRoom)).SendAsync("JoinRequestReceived", new
+        await Clients.Group(GetRoomGroup(normalizedRoom)).SendAsync("JoinRequestReceived", new JoinRequestReceivedDto
         {
-            roomCode = normalizedRoom,
-            userId,
-            username,
-            role,
-            requestedAtUtc = DateTime.UtcNow
+            RoomCode = normalizedRoom,
+            UserId = userId,
+            Username = username,
+            Role = role,
+            RequestedAtUtc = DateTime.UtcNow
         });
     }
 
@@ -285,13 +285,13 @@ public class ClassroomHub : Hub
         await EnsureSessionModeratorAsync(normalizedRoom, "duyệt thành viên vào phòng");
 
         var (_, username, _) = HubIdentityHelper.ExtractIdentity(Context);
-        var payload = new
+        var payload = new JoinApprovalUpdatedDto
         {
-            roomCode = normalizedRoom,
-            userId = targetUserId.Trim(),
-            approved,
-            decidedBy = username,
-            decidedAtUtc = DateTime.UtcNow
+            RoomCode = normalizedRoom,
+            UserId = targetUserId.Trim(),
+            Approved = approved,
+            DecidedBy = username,
+            DecidedAtUtc = DateTime.UtcNow
         };
 
         await Clients.Group(GetWaitingGroup(normalizedRoom)).SendAsync("JoinApprovalUpdated", payload);
@@ -310,11 +310,11 @@ public class ClassroomHub : Hub
 
         var normalizedRoom = roomCode.Trim().ToUpperInvariant();
         var (_, username, _) = HubIdentityHelper.ExtractIdentity(Context);
-        await Clients.Group(GetRoomGroup(normalizedRoom)).SendAsync("PlaylistUpdated", new
+        await Clients.Group(GetRoomGroup(normalizedRoom)).SendAsync("PlaylistUpdated", new PlaylistUpdatedDto
         {
-            roomCode = normalizedRoom,
-            updatedBy = username,
-            updatedAtUtc = DateTime.UtcNow
+            RoomCode = normalizedRoom,
+            UpdatedBy = username,
+            UpdatedAtUtc = DateTime.UtcNow
         });
     }
 
@@ -332,14 +332,14 @@ public class ClassroomHub : Hub
         await EnsureSessionModeratorAsync(normalizedRoom, "chuyển bài giảng cho cả lớp");
 
         var (_, username, _) = HubIdentityHelper.ExtractIdentity(Context);
-        await Clients.Group(GetRoomGroup(normalizedRoom)).SendAsync("ActiveArticleChanged", new
+        await Clients.Group(GetRoomGroup(normalizedRoom)).SendAsync("ActiveArticleChanged", new ActiveArticleChangedDto
         {
-            roomCode = normalizedRoom,
-            articleId = articleId.Trim(),
-            articleTitle = articleTitle ?? string.Empty,
-            articleSlug = articleSlug ?? string.Empty,
-            updatedBy = username,
-            updatedAtUtc = DateTime.UtcNow
+            RoomCode = normalizedRoom,
+            ArticleId = articleId.Trim(),
+            ArticleTitle = articleTitle ?? string.Empty,
+            ArticleSlug = articleSlug ?? string.Empty,
+            UpdatedBy = username,
+            UpdatedAtUtc = DateTime.UtcNow
         });
     }
 

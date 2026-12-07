@@ -242,6 +242,7 @@ export function ClassroomRoomClient({ session, article }: ClassroomRoomClientPro
     }
   }, [spotlight.activeBlockId]);
 
+  // Effect 1: Room-scoped ClassroomHub — giữ kết nối ổn định xuyên suốt buổi học, KHÔNG ngắt khi chuyển bài viết
   useEffect(() => {
     if (!accessToken) {
       return;
@@ -249,27 +250,8 @@ export function ClassroomRoomClient({ session, article }: ClassroomRoomClientPro
 
     let cancelled = false;
     const classroomHub = createSignalRConnection("/hubs/classroom", () => tokenRef.current);
-    const collabHub = createSignalRConnection("/hubs/collaboration", () => tokenRef.current);
     classroomHubRef.current = classroomHub;
-    collabHubRef.current = collabHub;
 
-    const yjs = new CollaborativeYjsSession({
-      noteId: `crdt:${session.roomCode}:${documentId}`,
-      userId: user?.id,
-      onLocalBinaryUpdate: (update) => {
-        if (collabHub.state === "Connected" && myCanInteractRef.current) {
-          void collabHub.invoke("SendCrdtUpdate", documentId, update).catch(() => {
-            /* ignore transient send error */
-          });
-        }
-      },
-      onTextChanged: (next) => {
-        setCrdtText(next);
-      }
-    });
-    yjsRef.current = yjs;
-
-    // ClassroomHub listeners
     classroomHub.on("ParticipantJoined", (raw) => {
       const p = parseParticipant(raw);
       setParticipants((prev) => [...prev.filter((x) => x.connectionId !== p.connectionId), p]);
@@ -352,7 +334,74 @@ export function ClassroomRoomClient({ session, article }: ClassroomRoomClientPro
       }
     });
 
-    // CollaborationHub listeners
+    async function connectClassroom() {
+      try {
+        await classroomHub.start();
+        if (cancelled) return;
+
+        const initialParticipants = await classroomHub.invoke<unknown[]>(
+          "JoinClassroom",
+          session.roomCode
+        );
+        if (cancelled) return;
+        setParticipants(initialParticipants.map(parseParticipant));
+        setConnected(true);
+        setConnectionError(null);
+      } catch (err) {
+        if (!cancelled) {
+          setConnectionError(
+            err instanceof Error ? err.message : "Không thể kết nối SignalR ClassroomHub."
+          );
+        }
+      }
+    }
+
+    void connectClassroom();
+
+    const heartbeatTimer = window.setInterval(() => {
+      if (classroomHub.state === "Connected") {
+        void classroomHub.invoke("Heartbeat", session.roomCode).catch(() => {});
+      }
+    }, 10000);
+    heartbeatTimerRef.current = heartbeatTimer;
+
+    return () => {
+      cancelled = true;
+      if (heartbeatTimerRef.current) {
+        window.clearInterval(heartbeatTimerRef.current);
+        heartbeatTimerRef.current = null;
+      }
+      void classroomHub.stop();
+    };
+  }, [accessToken, session.roomCode, refreshRoomDetail, loadArticleById]);
+
+  // Effect 2: Document-scoped CollaborationHub + Yjs CRDT — chuyển mượt khi đổi bài viết đang chiếu
+  useEffect(() => {
+    if (!accessToken || !documentId) {
+      return;
+    }
+
+    let cancelled = false;
+    setCursors([]);
+    const collabHub = createSignalRConnection("/hubs/collaboration", () => tokenRef.current);
+    collabHubRef.current = collabHub;
+
+    const yjs = new CollaborativeYjsSession({
+      noteId: `crdt:${session.roomCode}:${documentId}`,
+      userId: user?.id,
+      onLocalBinaryUpdate: (update) => {
+        if (collabHub.state === "Connected" && myCanInteractRef.current) {
+          void collabHub.invoke("SendCrdtUpdate", documentId, update).catch(() => {
+            /* ignore transient send error */
+          });
+        }
+      },
+      onTextChanged: (next) => {
+        setCrdtText(next);
+      }
+    });
+    yjsRef.current = yjs;
+
     collabHub.on("ReceiveCursorPosition", (raw) => {
       const c = parseCursor(raw);
       if (!c.connectionId) return;
@@ -397,20 +446,15 @@ export function ClassroomRoomClient({ session, article }: ClassroomRoomClientPro
       }
     });
 
-    async function connectAll() {
+    async function connectCollab() {
       try {
-        await Promise.all([classroomHub.start(), collabHub.start()]);
+        await collabHub.start();
         if (cancelled) return;
-
-        const initialParticipants = await classroomHub.invoke<unknown[]>(
-          "JoinClassroom",
-          session.roomCode
-        );
-        setParticipants(initialParticipants.map(parseParticipant));
 
         await collabHub.invoke("JoinDocument", documentId);
         await collabHub.invoke("BindClassroomRoom", session.roomCode);
         const existingCursors = await collabHub.invoke<unknown[]>("GetActiveCursors", documentId);
+        if (cancelled) return;
         setCursors(existingCursors.map(parseCursor));
 
         const rawBuffered = await collabHub.invoke<unknown[]>("GetBufferedCrdtUpdates", documentId);
@@ -424,40 +468,19 @@ export function ClassroomRoomClient({ session, article }: ClassroomRoomClientPro
           isLeader
         );
         await collabHub.invoke("SendCrdtSyncStep1", documentId, yjs.encodeStateVector());
-
-        if (!cancelled) {
-          setConnected(true);
-          setConnectionError(null);
-        }
-      } catch (err) {
-        if (!cancelled) {
-          setConnectionError(
-            err instanceof Error ? err.message : "Không thể kết nối SignalR MessagePack Hubs."
-          );
-        }
+      } catch {
+        /* CollaborationHub errors will auto-retry on reconnect */
       }
     }
 
-    void connectAll();
-
-    const heartbeatTimer = window.setInterval(() => {
-      if (classroomHub.state === "Connected") {
-        void classroomHub.invoke("Heartbeat", session.roomCode).catch(() => {});
-      }
-    }, 10000);
-    heartbeatTimerRef.current = heartbeatTimer;
+    void connectCollab();
 
     return () => {
       cancelled = true;
-      if (heartbeatTimerRef.current) {
-        window.clearInterval(heartbeatTimerRef.current);
-        heartbeatTimerRef.current = null;
-      }
-      void classroomHub.stop();
       void collabHub.stop();
       yjs.destroy();
     };
-  }, [accessToken, session.roomCode, documentId, activeArticle?.markdownContent, user?.id, isLeader, refreshRoomDetail, loadArticleById]);
+  }, [accessToken, session.roomCode, documentId, activeArticle?.markdownContent, user?.id, isLeader]);
 
   useEffect(() => {
     if (!connected || !hasActiveRoomWork) {
@@ -502,17 +525,18 @@ export function ClassroomRoomClient({ session, article }: ClassroomRoomClientPro
       lastCursorSentRef.current = now;
 
       const anchor = resolveCursorAnchor(e.clientX, e.clientY, stageEl);
+      // Gửi key PascalCase để khớp MessagePack ContractlessStandardResolver trên .NET 8
       void collabHub
         .invoke("SendCursorPosition", {
-          articleId: documentId,
-          x: anchor.x,
-          y: anchor.y,
-          blockPercent: anchor.relativeY,
-          nodeId: anchor.blockId,
-          relativeX: anchor.relativeX,
-          relativeY: anchor.relativeY,
-          blockId: anchor.blockId,
-          roomCode: session.roomCode
+          ArticleId: documentId,
+          X: anchor.x,
+          Y: anchor.y,
+          BlockPercent: anchor.relativeY,
+          NodeId: anchor.blockId,
+          RelativeX: anchor.relativeX,
+          RelativeY: anchor.relativeY,
+          BlockId: anchor.blockId,
+          RoomCode: session.roomCode
         })
         .catch(() => {});
     },
@@ -606,10 +630,6 @@ export function ClassroomRoomClient({ session, article }: ClassroomRoomClientPro
         userId: targetUserId,
         approve
       });
-      const hub = classroomHubRef.current;
-      if (hub && hub.state === "Connected") {
-        await hub.invoke("RespondJoinApproval", session.roomCode, targetUserId, approve).catch(() => {});
-      }
       await refreshRoomDetail();
     } finally {
       setAdmissionBusyUserId(null);
@@ -624,16 +644,11 @@ export function ClassroomRoomClient({ session, article }: ClassroomRoomClientPro
 
     if (isLeader) {
       try {
+        // SessionsController tự động phát sự kiện ActiveArticleChanged qua IHubContext<ClassroomHub> tới cả phòng
         const updated = await webApiClient.sessions.setActiveArticle(session.roomCode, {
           articleId: item.id
         });
         setRoomSession(updated);
-        const hub = classroomHubRef.current;
-        if (hub && hub.state === "Connected") {
-          await hub
-            .invoke("BroadcastActiveArticleChanged", session.roomCode, item.id, item.title, item.slug)
-            .catch(() => {});
-        }
       } catch {
         /* local view already updated */
       }
@@ -672,11 +687,6 @@ export function ClassroomRoomClient({ session, article }: ClassroomRoomClientPro
       } else {
         setDeckNotice("Đã thêm bài viết vào danh sách lớp học.");
       }
-
-      const hub = classroomHubRef.current;
-      if (hub && hub.state === "Connected") {
-        await hub.invoke("BroadcastPlaylistUpdated", session.roomCode).catch(() => {});
-      }
     } catch (err) {
       setDeckError(
         err instanceof EcosystemApiError
@@ -693,11 +703,12 @@ export function ClassroomRoomClient({ session, article }: ClassroomRoomClientPro
     const hub = collabHubRef.current;
     if (!hub || hub.state !== "Connected" || !chatInput.trim()) return;
 
+    // Gửi key PascalCase để khớp MessagePack ContractlessStandardResolver trên .NET 8
     await hub.invoke("SendFloatingMessage", {
-      articleId: documentId,
-      content: chatInput.trim(),
-      anchorBlockId: spotlight.activeBlockId,
-      offsetY: 0
+      ArticleId: documentId,
+      Content: chatInput.trim(),
+      AnchorBlockId: spotlight.activeBlockId,
+      OffsetY: 0
     });
     setChatInput("");
   }

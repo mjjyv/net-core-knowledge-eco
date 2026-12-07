@@ -139,3 +139,50 @@ public class InteractivePermissionDto
     public int DurationSeconds { get; set; }
     public DateTime? ExpiresAtUtc { get; set; }
 }
+
+/// <summary>
+/// Sự kiện học viên gửi yêu cầu xin duyệt vào phòng học.
+/// </summary>
+public class JoinRequestReceivedDto
+{
+    public string RoomCode { get; set; } = string.Empty;
+    public string UserId { get; set; } = string.Empty;
+    public string Username { get; set; } = string.Empty;
+    public string Role { get; set; } = string.Empty;
+    public DateTime RequestedAtUtc { get; set; } = DateTime.UtcNow;
+}
+
+/// <summary>
+/// Sự kiện chủ phòng duyệt hoặc từ chối yêu cầu vào phòng học.
+/// </summary>
+public class JoinApprovalUpdatedDto
+{
+    public string RoomCode { get; set; } = string.Empty;
+    public string UserId { get; set; } = string.Empty;
+    public bool Approved { get; set; }
+    public string DecidedBy { get; set; } = string.Empty;
+    public DateTime DecidedAtUtc { get; set; } = DateTime.UtcNow;
+}
+
+/// <summary>
+/// Sự kiện danh sách bài viết của phòng học vừa được cập nhật.
+/// </summary>
+public class PlaylistUpdatedDto
+{
+    public string RoomCode { get; set; } = string.Empty;
+    public string UpdatedBy { get; set; } = string.Empty;
+    public DateTime UpdatedAtUtc { get; set; } = DateTime.UtcNow;
+}
+
+/// <summary>
+/// Sự kiện chủ phòng chuyển bài viết đang trình chiếu để cả lớp đồng bộ tức thì.
+/// </summary>
+public class ActiveArticleChangedDto
+{
+    public string RoomCode { get; set; } = string.Empty;
+    public string ArticleId { get; set; } = string.Empty;
+    public string ArticleTitle { get; set; } = string.Empty;
+    public string ArticleSlug { get; set; } = string.Empty;
+    public string UpdatedBy { get; set; } = string.Empty;
+    public DateTime UpdatedAtUtc { get; set; } = DateTime.UtcNow;
+}

@@ -4,8 +4,10 @@ using Ecosystem.Application.DTOs;
 using Ecosystem.Application.Interfaces;
 using Ecosystem.Domain.Common;
 using Ecosystem.Domain.Enums;
+using Ecosystem.WebAPI.Hubs;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
+using Microsoft.AspNetCore.SignalR;
 
 namespace Ecosystem.WebAPI.Controllers;
 
@@ -18,10 +20,14 @@ namespace Ecosystem.WebAPI.Controllers;
 public class SessionsController : ControllerBase
 {
     private readonly IClassroomSessionService _sessionService;
+    private readonly IHubContext<ClassroomHub>? _classroomHubContext;
 
-    public SessionsController(IClassroomSessionService sessionService)
+    public SessionsController(
+        IClassroomSessionService sessionService,
+        IHubContext<ClassroomHub>? classroomHubContext = null)
     {
         _sessionService = sessionService;
+        _classroomHubContext = classroomHubContext;
     }
 
     /// <summary>
@@ -165,6 +171,25 @@ public class SessionsController : ControllerBase
                 return NotFound(CreateProblemDetails(StatusCodes.Status404NotFound, "Không tìm thấy phòng học", $"Không tìm thấy phòng học '{roomCode}'."));
             }
 
+            if (_classroomHubContext != null)
+            {
+                var normalizedRoom = roomCode.Trim().ToUpperInvariant();
+                var payload = new JoinApprovalUpdatedDto
+                {
+                    RoomCode = normalizedRoom,
+                    UserId = dto.UserId.ToString(),
+                    Approved = dto.Approve,
+                    DecidedBy = User.Identity?.Name ?? string.Empty,
+                    DecidedAtUtc = DateTime.UtcNow
+                };
+                await _classroomHubContext.Clients
+                    .Group(ClassroomHub.GetWaitingGroup(normalizedRoom))
+                    .SendAsync("JoinApprovalUpdated", payload, cancellationToken);
+                await _classroomHubContext.Clients
+                    .Group(ClassroomHub.GetRoomGroup(normalizedRoom))
+                    .SendAsync("JoinApprovalUpdated", payload, cancellationToken);
+            }
+
             var msg = dto.Approve
                 ? "Đã chấp nhận thành viên vào phòng học."
                 : "Đã từ chối yêu cầu vào phòng học.";
@@ -207,6 +232,19 @@ public class SessionsController : ControllerBase
             if (updated == null)
             {
                 return NotFound(CreateProblemDetails(StatusCodes.Status404NotFound, "Không tìm thấy phòng học", $"Không tìm thấy phòng học '{roomCode}'."));
+            }
+
+            if (_classroomHubContext != null)
+            {
+                var normalizedRoom = updated.RoomCode.Trim().ToUpperInvariant();
+                await _classroomHubContext.Clients
+                    .Group(ClassroomHub.GetRoomGroup(normalizedRoom))
+                    .SendAsync("PlaylistUpdated", new PlaylistUpdatedDto
+                    {
+                        RoomCode = normalizedRoom,
+                        UpdatedBy = User.Identity?.Name ?? string.Empty,
+                        UpdatedAtUtc = DateTime.UtcNow
+                    }, cancellationToken);
             }
 
             return Ok(ApiResponse<ClassroomSessionDetailResponseDto>.Ok(updated, "Đã thêm bài viết vào danh sách phòng học."));
@@ -255,6 +293,23 @@ public class SessionsController : ControllerBase
             if (updated == null)
             {
                 return NotFound(CreateProblemDetails(StatusCodes.Status404NotFound, "Không tìm thấy phòng học", $"Không tìm thấy phòng học '{roomCode}'."));
+            }
+
+            if (_classroomHubContext != null)
+            {
+                var normalizedRoom = updated.RoomCode.Trim().ToUpperInvariant();
+                var activeMeta = updated.Articles.FirstOrDefault(a => a.Id == dto.ArticleId);
+                await _classroomHubContext.Clients
+                    .Group(ClassroomHub.GetRoomGroup(normalizedRoom))
+                    .SendAsync("ActiveArticleChanged", new ActiveArticleChangedDto
+                    {
+                        RoomCode = normalizedRoom,
+                        ArticleId = dto.ArticleId.ToString(),
+                        ArticleTitle = activeMeta?.Title ?? string.Empty,
+                        ArticleSlug = activeMeta?.Slug ?? string.Empty,
+                        UpdatedBy = User.Identity?.Name ?? string.Empty,
+                        UpdatedAtUtc = DateTime.UtcNow
+                    }, cancellationToken);
             }
 
             return Ok(ApiResponse<ClassroomSessionDetailResponseDto>.Ok(updated, "Đã chuyển bài viết đang trình chiếu."));

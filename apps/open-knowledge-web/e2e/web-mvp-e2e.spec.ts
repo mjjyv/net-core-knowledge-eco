@@ -456,6 +456,26 @@ test.describe("The Ecosystem Web-Only MVP E2E & Security Suite (Phase 23)", () =
 
       // Student automatically transitions out of waiting room into live classroom
       await expect(studentPage.getByText("SignalR MessagePack Online")).toBeVisible({ timeout: 15_000 });
+
+      // Host adds two articles and switches to the 2nd -> Student's screen syncs automatically WITHOUT reload
+      await page.getByTestId("classroom-add-article-input").fill("/articles/kien-truc-signalr-hub-cho-lop-hoc-tuong-tac");
+      await page.getByTestId("classroom-add-article-submit").click();
+      await expect(page.getByTestId("classroom-article-tab")).toHaveCount(1, { timeout: 10_000 });
+
+      await page.getByTestId("classroom-add-article-input").fill("/articles/huong-dan-thiet-ke-solution-chuan-clean-architecture-trong-net-8");
+      await page.getByTestId("classroom-add-article-submit").click();
+      await expect(page.getByTestId("classroom-article-tab")).toHaveCount(2, { timeout: 10_000 });
+
+      // Host clicks the 2nd article tab -> Student's stage content updates to Clean Architecture without reload
+      await page.getByTestId("classroom-article-tab").nth(1).click();
+      await expect(studentPage.getByText(/Clean Architecture/i).first()).toBeVisible({ timeout: 10_000 });
+
+      // Move mouse on stage to verify MessagePack SendCursorPosition succeeds cleanly
+      const stageBox = await studentPage.locator("[data-block-id]").first().boundingBox();
+      if (stageBox) {
+        await studentPage.mouse.move(stageBox.x + 20, stageBox.y + 10);
+        await studentPage.waitForTimeout(150);
+      }
     } finally {
       await studentCtx.close();
     }
